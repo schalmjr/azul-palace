@@ -68,12 +68,21 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         {/* Royal Palace Emblem & Title */}
         <header className="text-center space-y-3">
-          <div className="flex items-center justify-center gap-2" aria-hidden="true">
-            <AzulejoTile color="blue" size="sm" />
-            <AzulejoTile color="yellow" size="md" />
-            <AzulejoTile color="red" size="sm" />
-            <AzulejoTile color="teal" size="md" />
-            <AzulejoTile color="black" size="sm" />
+          <div className="flex flex-col items-center gap-3">
+            <img
+              src="/icons/icon-192.png"
+              alt="Azul Palace royal azulejo emblem"
+              width={88}
+              height={88}
+              className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl shadow-xl ring-1 ring-amber-400/50"
+            />
+            <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
+              <AzulejoTile color="blue" size="xs" />
+              <AzulejoTile color="yellow" size="xs" />
+              <AzulejoTile color="red" size="xs" />
+              <AzulejoTile color="teal" size="xs" />
+              <AzulejoTile color="black" size="xs" />
+            </div>
           </div>
           <div>
             <h1 className="text-4xl sm:text-5xl font-display font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>

@@ -2,7 +2,15 @@
 // so each release caches its own matching index.html, JS, and CSS.
 const CACHE_NAME = 'azul-palace-__BUILD_ID__';
 const BUILD_ASSETS = [/* __BUILD_ASSETS__ */];
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/azulejo.svg', ...BUILD_ASSETS];
+const APP_SHELL = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/icons/favicon-32.png',
+  '/icons/apple-touch-icon.png',
+  '/icons/icon-192.png',
+  ...BUILD_ASSETS,
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
