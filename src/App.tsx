@@ -35,6 +35,8 @@ import { toggleLocale, useLocale, WALL_LABELS } from './i18n';
 import { useIsLandscapePhone, useIsPhone } from './phoneLayout';
 import { draftDuration, useMotionTiming } from './motion';
 import { useRoundPlayback } from './useRoundPlayback';
+import { useFitTable } from './useFitTable';
+import { clearResume, readResume, reloadForUpdate, useUpdateReady } from './appUpdate';
 import { signInWithGoogle, signOutGoogle, subscribeAuth } from './firebase/client';
 import {
   subscribeUserSaves,
@@ -66,6 +68,7 @@ import {
 import { HomePage } from './components/HomePage';
 import { FactoryArea, type SelectedDraft } from './components/FactoryArea';
 import { PlayerBoard } from './components/PlayerBoard';
+import { OpponentBoard } from './components/OpponentBoard';
 import { OpponentStrip } from './components/OpponentStrip';
 import { TutorialBanner } from './components/TutorialBanner';
 import { TurnBar } from './components/TurnBar';
@@ -105,7 +108,10 @@ export const App: React.FC = () => {
   // Local active match & undo history
   const [saveId, setSaveId] = useState<string>(() => loadActiveGame()?.id ?? createSaveId());
   const [localBundle, setLocalBundle] = useState<SavedBundle | null>(() => loadActiveGame()?.bundle ?? null);
-  const [screen, setScreen] = useState<'home' | 'game'>('home');
+  // After reloading into a new version, go back to the game that was open
+  const [resume] = useState(readResume);
+  useEffect(clearResume, []);
+  const [screen, setScreen] = useState<'home' | 'game'>(() => (resume === 'local' && localBundle ? 'game' : 'home'));
 
   // Visual theme & audio
   const [theme, setTheme] = useState<ThemeId>(() => loadTheme());
@@ -118,7 +124,7 @@ export const App: React.FC = () => {
   const [myRooms, setMyRooms] = useState<OnlineRoom[]>([]);
   const [groups, setGroups] = useState<FriendGroup[] | null>(null);
   const [groupsFailed, setGroupsFailed] = useState(false);
-  const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
+  const [activeRoomCode, setActiveRoomCode] = useState<string | null>(() => (resume === 'local' ? null : resume));
   const [activeRoom, setActiveRoom] = useState<OnlineRoom | null>(null);
   const [lastSent, setLastSent] = useState<SendingMove | null>(null);
 
@@ -655,14 +661,46 @@ export const App: React.FC = () => {
     );
   };
 
+  const isGameScreen = screen === 'game' && Boolean(state && shown);
+  const fitsScreen = isPhone && prefs.phoneView !== 'scroll' && isGameScreen;
+  const wantsOpponent = fitsScreen && prefs.phoneView === 'both' && !state?.awaitingHandoff;
+  const screenRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLElement>(null);
+  const showsOpponent = useFitTable(screenRef, tableRef, fitsScreen, wantsOpponent);
+
+  // The second board on phones follows whoever is playing, or the player card that was tapped
+  const [watchedIndex, setWatchedIndex] = useState(1);
+  useEffect(() => {
+    if (state && state.activePlayerIndex !== viewingIndex) setWatchedIndex(state.activePlayerIndex);
+  }, [state?.activePlayerIndex, viewingIndex]);
+  const opponentIndex = state
+    ? [watchedIndex, state.lastAction?.actorIndex ?? -1, (viewingIndex + 1) % state.players.length].find(
+        (idx) => idx !== viewingIndex && state.players[idx]
+      ) ?? 0
+    : 0;
+  const opponentBoard = wantsOpponent && shown && <OpponentBoard state={shown} playerIndex={opponentIndex} />;
+
+  // A new version replaces the page right away on the home screen, and on request during a game
+  const updateReady = useUpdateReady();
+  useEffect(() => {
+    if (updateReady && !isGameScreen && !document.querySelector('dialog[open]')) reloadForUpdate(null);
+  });
+
   // Player cards and online table buttons
   const statusRow = state && shown && (
-    <div className="flex items-center justify-between gap-2 flex-wrap">
+    <div
+      className={`flex items-center justify-between gap-2 flex-wrap ${
+        wantsOpponent && shown.players.length === 2 ? 'cards-if-one-board' : ''
+      }`}
+    >
       <OpponentStrip
         state={shown}
         compact={isPhone}
-        viewingIndex={viewingIndex}
-        onSelectPlayer={(idx) => setViewingIndex(idx)}
+        viewingIndex={showsOpponent ? opponentIndex : viewingIndex}
+        onSelectPlayer={(idx) => {
+          if (!showsOpponent) setViewingIndex(idx);
+          else if (idx !== viewingIndex) setWatchedIndex(idx);
+        }}
       />
 
       <div className="flex items-center gap-2 flex-wrap empty:hidden">
@@ -736,7 +774,12 @@ export const App: React.FC = () => {
 
   // Render Home Screen or Active Game
   return (
-    <div className="min-h-[100dvh] flex flex-col">
+    <div
+      ref={screenRef}
+      className={`flex flex-col ${fitsScreen ? 'fixed inset-x-0 top-0' : 'min-h-[100dvh]'} ${
+        isPhone && isGameScreen ? 'touch-manipulation' : ''
+      }`}
+    >
       {screen === 'home' || !state || !shown ? (
         <HomePage
           activeGame={localBundle?.state ?? null}
@@ -761,14 +804,14 @@ export const App: React.FC = () => {
         <>
           {/* Compact Adaptive Top Bar */}
           <header
-            className={`sticky top-0 z-30 border-b backdrop-blur-md ${isPhone ? 'px-2' : 'px-3 sm:px-5 py-2'}`}
+            className={`shrink-0 sticky top-0 z-30 border-b backdrop-blur-md ${isPhone ? 'px-2' : 'px-3 sm:px-5 py-2'}`}
             style={{
               background: 'color-mix(in srgb, var(--bg-surface) 90%, transparent)',
               borderColor: 'var(--border-subtle)',
               paddingTop: isPhone ? 'env(safe-area-inset-top, 0px)' : 'max(0.5rem, env(safe-area-inset-top, 0px))',
             }}
           >
-            <div className={`max-w-7xl mx-auto flex items-center justify-between gap-2 ${isPhone ? 'min-h-12' : 'flex-wrap'}`}>
+            <div className={`max-w-7xl mx-auto flex items-center justify-between gap-2 ${isPhone ? 'phone-header' : 'flex-wrap'}`}>
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
@@ -893,13 +936,32 @@ export const App: React.FC = () => {
 
           {/* Main Tabletop Area */}
           <main
+            ref={tableRef}
             className={`flex-1 w-full max-w-7xl mx-auto ${
-              isPhone ? 'phone-table flex flex-col gap-1.5' : 'px-3 sm:px-5 py-3 sm:py-5 pb-8 space-y-3 sm:space-y-4'
+              isPhone ? 'phone-table flex flex-col' : 'px-3 sm:px-5 py-3 sm:py-5 pb-8 space-y-3 sm:space-y-4'
             }`}
             onPointerDown={isScoring ? skipPlayback : undefined}
           >
             <TileFlights state={shown} frame={playbackFrame} timing={motionTiming} />
+            {updateReady && (
+              <div
+                role="status"
+                className="rounded-xl px-3 py-1 border flex items-center justify-between gap-2 text-xs"
+                style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--accent-primary)' }}
+              >
+                <span>{pt ? 'Nova versão do jogo disponível.' : 'A new version of the game is ready.'}</span>
+                <button
+                  type="button"
+                  onClick={() => reloadForUpdate(isOnlineGame ? activeRoomCode : 'local')}
+                  className="shrink-0 min-h-8 px-2.5 rounded-lg font-bold cursor-pointer"
+                  style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+                >
+                  {pt ? 'Atualizar' : 'Update'}
+                </button>
+              </div>
+            )}
             {!isLandscapePhone && statusRow}
+            {!isLandscapePhone && opponentBoard}
 
             {isOnlineGame && activeRoom && tableWarnings.some((w) => w.uid !== user?.uid) && (
               <div
@@ -962,15 +1024,16 @@ export const App: React.FC = () => {
               <div
                 className={
                   isLandscapePhone
-                    ? 'flex-1 grid grid-cols-2 gap-2'
+                    ? 'flex-1 grid grid-cols-2 gap-2 items-stretch'
                     : isPhone
-                      ? 'flex-1 flex flex-col gap-1.5'
+                      ? 'phone-stack flex-1'
                       : 'grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start'
                 }
               >
                 {/* Left Column: Factories + Center + Coach + Action Log */}
-                <div className={isPhone ? 'flex-1 flex flex-col gap-1.5' : 'lg:col-span-5 space-y-4'}>
+                <div className={isPhone ? 'phone-stack flex-1' : 'lg:col-span-5 space-y-4'}>
                   {isLandscapePhone && statusRow}
+                  {isLandscapePhone && opponentBoard}
                   <FactoryArea
                     state={shown}
                     interactive={canInteractNow && state.phase === 'drafting'}
@@ -1044,7 +1107,7 @@ export const App: React.FC = () => {
                 </div>
 
                 {/* Right Column: Active / Inspected Player Board */}
-                <div className={isPhone ? 'flex flex-col gap-1.5' : 'lg:col-span-7 space-y-3'}>
+                <div className={isPhone ? 'phone-stack' : 'lg:col-span-7 space-y-3'}>
                   {state.phase !== 'game_over' && !(isPhone && state.tutorialActive) && (
                     <TurnBar
                       state={state}
@@ -1077,6 +1140,7 @@ export const App: React.FC = () => {
                     onPlaceTarget={handlePlaceTarget}
                     onChooseWallCol={handleChooseWallCol}
                     compact={isPhone}
+                    showCorner={wantsOpponent && shown.players.length === 2}
                   />
                 </div>
               </div>

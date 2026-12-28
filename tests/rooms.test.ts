@@ -13,10 +13,10 @@ const client = vi.hoisted(() => ({
 }));
 vi.mock('../src/firebase/client', () => client);
 
-import { chooseAIMove } from '../src/engine/ai';
+import { chooseAIMove, chooseAIWallCol } from '../src/engine/ai';
 import { createTableAuditor } from '../src/firebase/audit';
 import { applyDraftMove, applyWallColumnChoice, continueFromRoundRecap } from '../src/engine/gameReducer';
-import type { WallVariant } from '../src/types/game';
+import type { GameState, WallVariant } from '../src/types/game';
 import {
   canStandInForTurn,
   createOnlineRoom,
@@ -61,13 +61,19 @@ async function startTable(variant: WallVariant = 'standard'): Promise<string> {
   return code;
 }
 
+/** Tile like the app's AI does: always taking the first legal column can block every row, so the match never ends. */
+function chooseWallCol(s: GameState): number {
+  const { playerIndex, row, color, legalCols } = s.pendingWallChoice!;
+  return chooseAIWallCol(s, playerIndex, row, color, legalCols, 'master');
+}
+
 async function playMove(code: string, room: OnlineRoom) {
   const s = parseRoomState(room)!;
   const next =
     s.phase === 'drafting'
       ? applyDraftMove(s, chooseAIMove(s, 'master')!)
       : s.phase === 'wall_choice'
-        ? applyWallColumnChoice(s, s.pendingWallChoice!.legalCols[0])
+        ? applyWallColumnChoice(s, chooseWallCol(s))
         : continueFromRoundRecap(s);
   await pushOnlineMove(code, room.moves, next);
 }

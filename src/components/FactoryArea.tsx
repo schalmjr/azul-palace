@@ -99,7 +99,7 @@ export const FactoryArea: React.FC<FactoryAreaProps> = ({
   })).filter((g) => g.count > 0);
 
   return (
-    <section aria-label={pt ? 'Fábricas e Centro da Mesa' : 'Factories and Center Table'} className={`flex flex-col ${compact ? 'flex-1 gap-1.5' : 'gap-3'}`}>
+    <section aria-label={pt ? 'Fábricas e Centro da Mesa' : 'Factories and Center Table'} className={`flex flex-col ${compact ? 'phone-stack flex-1' : 'gap-3'}`}>
       {/* Header row with Bag & Box Lid counts (phones show them in the top bar) */}
       <div className={compact ? 'hidden' : 'flex items-center justify-between gap-2 flex-wrap px-0.5'}>
         <h2 className="text-xs sm:text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
@@ -232,7 +232,7 @@ export const FactoryArea: React.FC<FactoryAreaProps> = ({
           </span>
         </div>
 
-        <div className={`flex items-center ${compact ? 'gap-1 min-h-11' : 'flex-wrap gap-2 min-h-[3rem]'}`}>
+        <div className={`flex items-center ${compact ? 'center-tray gap-1' : 'flex-wrap gap-2 min-h-[3rem]'}`}>
           {state.centerHasFirstMarker && (
             <div
               className={`flex items-center border-r ${compact ? 'pr-1.5' : 'pr-2'}`}
@@ -275,7 +275,7 @@ export const FactoryArea: React.FC<FactoryAreaProps> = ({
                   onMouseLeave={() => setHovered(null)}
                   aria-label={`${pt ? 'Pegar' : 'Take'} ${count} ${TILE_LABELS[locale][color]} (${pt ? 'Centro' : 'Center'})`}
                   className={`flex items-center rounded-xl border transition-all cursor-pointer disabled:cursor-default ${
-                    compact ? 'flex-1 min-w-0 justify-center gap-1 min-h-11 max-w-20' : 'gap-1 px-2 py-1.5'
+                    compact ? 'flex-1 min-w-0 justify-center gap-1 self-stretch max-w-20' : 'gap-1 px-2 py-1.5'
                   } ${
                     isPicked
                       ? 'border-amber-400 bg-amber-500/15 scale-103'

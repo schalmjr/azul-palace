@@ -2,13 +2,11 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { registerServiceWorker } from './appUpdate';
 import './index.css';
 
-// Register offline-first PWA service worker in production
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js').catch(() => {});
-  });
+if (import.meta.env.PROD) {
+  window.addEventListener('load', registerServiceWorker);
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

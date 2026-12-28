@@ -38,13 +38,18 @@ export const TurnBar: React.FC<TurnBarProps> = ({
   let action: { label: string; onClick: () => void } | null = null;
 
   if (state.phase !== 'drafting') {
-    icon = <span aria-hidden="true">🏛️</span>;
+    icon =
+      state.phase === 'wall_choice' && canInteract && state.pendingWallChoice ? (
+        <AzulejoTile color={state.pendingWallChoice.color} size="xs" />
+      ) : (
+        <span aria-hidden="true">🏛️</span>
+      );
     text =
       state.phase === 'wall_choice'
         ? canInteract
           ? pt
-            ? 'Escolha onde colocar o azulejo na parede.'
-            : 'Choose where the tile goes on the wall.'
+            ? `Escolha uma coluna destacada na Linha ${(state.pendingWallChoice?.row ?? 0) + 1} da parede.`
+            : `Pick a highlighted column in Row ${(state.pendingWallChoice?.row ?? 0) + 1} of the wall.`
           : pt
             ? `Aguardando ${active.name} escolher uma coluna…`
             : `Waiting for ${active.name} to choose a column…`
@@ -96,7 +101,7 @@ export const TurnBar: React.FC<TurnBarProps> = ({
   return (
     <div
       role="status"
-      className="rounded-xl px-3 py-1 min-h-11 border flex items-center gap-2 text-xs leading-tight"
+      className="turn-bar rounded-xl px-3 border flex items-center gap-2 text-xs leading-tight"
       style={{
         background: 'var(--bg-surface-alt)',
         borderColor: selected && canInteract ? 'var(--accent-primary)' : 'var(--border-subtle)',
