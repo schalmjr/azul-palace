@@ -1,4 +1,5 @@
 import React from 'react';
+import { hasCompletedAnyRow } from '../engine/rules';
 import type { GameState } from '../types/game';
 import { useLocale } from '../i18n';
 import { AzulejoTile } from './AzulejoTile';
@@ -26,9 +27,13 @@ export const RoundRecapModal: React.FC<RoundRecapModalProps> = ({ state, canCont
       title={pt ? `Fim da Rodada ${recap.round} — Azulejamento` : `End of Round ${recap.round} — Wall-Tiling`}
       subtitle={
         recap.triggersGameEnd
-          ? pt
-            ? 'Uma linha horizontal completa foi concluída! Hora dos bônus finais.'
-            : 'A complete horizontal row was finished! Final palace bonuses are tallied.'
+          ? state.players.some((p) => hasCompletedAnyRow(p.wall))
+            ? pt
+              ? 'Uma linha horizontal completa foi concluída! Hora dos bônus finais.'
+              : 'A complete horizontal row was finished! Final palace bonuses are tallied.'
+            : pt
+              ? 'Ninguém mais consegue completar uma linha horizontal, então a partida termina aqui. Hora dos bônus finais.'
+              : 'Nobody can complete a horizontal row anymore, so the match ends here. Final palace bonuses are tallied.'
           : pt
             ? `${nextStarter} começa a Rodada ${recap.round + 1}.`
             : `${nextStarter} goes first in Round ${recap.round + 1}.`

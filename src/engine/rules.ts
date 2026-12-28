@@ -313,6 +313,20 @@ export function hasCompletedAnyRow(wall: (TileColor | null)[][]): boolean {
   return countCompletedRows(wall) > 0;
 }
 
+/** Whether the row's empty spaces can still take the colors it lacks, one each. Walls only fill up, so a no is final. */
+function canCompleteRow(wall: (TileColor | null)[][], variant: WallVariant, row: number): boolean {
+  const options = TILE_COLORS.filter((color) => !wall[row].includes(color)).map((color) =>
+    getLegalWallCols(wall, variant, row, color)
+  );
+  const fits = (next: number, taken: number[]): boolean =>
+    next === options.length || options[next].some((col) => !taken.includes(col) && fits(next + 1, [...taken, col]));
+  return fits(0, []);
+}
+
+export function canCompleteAnyRow(wall: (TileColor | null)[][], variant: WallVariant): boolean {
+  return wall.some((_, row) => canCompleteRow(wall, variant, row));
+}
+
 export function calculateFinalBonuses(
   player: PlayerState,
   playerIndex: number,

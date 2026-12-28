@@ -5,7 +5,8 @@ import { chooseAIMove, chooseAIWallCol } from '../ai';
 import { getPrintedColor } from '../boards';
 import { TILE_COLORS } from '../constants';
 import { applyDraftMove, applyWallColumnChoice, continueFromRoundRecap, createNewGame } from '../gameReducer';
-import { calculateFinalBonuses, calculateFloorPenalty, getLegalWallCols, scoreWallPlacement } from '../rules';
+import { calculateFinalBonuses, calculateFloorPenalty, canCompleteAnyRow, getLegalWallCols, scoreWallPlacement } from '../rules';
+import { searchBestMove } from '../search';
 import { isValidGameState } from '../storage';
 import { isLegalOnlineDeal, isLegalTransition } from '../verify';
 
@@ -74,6 +75,62 @@ describe('Crystal Mosaic', () => {
     expect(end.players[0].patternLines[0].count).toBe(0);
     expect(end.lastRoundRecap!.summaries[0]).toMatchObject({ placements: [], floorItems: ['red'], floorPenalty: 1 });
   });
+
+  /** Each row holds its printed color away from the printed space, which nothing else may fill. */
+  function blockedWall() {
+    const wall = emptyWall();
+    wall[0][0] = 'black';
+    wall[1][1] = 'teal';
+    wall[2][0] = 'yellow';
+    wall[3][0] = 'blue';
+    wall[4][0] = 'red';
+    return wall;
+  }
+
+  it('knows when a wall can no longer complete any row', () => {
+    for (const v of ['standard', 'variant', ...SIDES] as const) expect(canCompleteAnyRow(emptyWall(), v)).toBe(true);
+    expect(canCompleteAnyRow(blockedWall(), 'crystal_double')).toBe(false);
+    expect(canCompleteAnyRow(blockedWall(), 'variant')).toBe(true);
+    // Every missing color has a space, but red and yellow both need the same one
+    const wall = blockedWall();
+    wall[0] = ['blue', null, null, 'black', 'teal'];
+    expect(canCompleteAnyRow(wall, 'crystal_double')).toBe(true);
+    wall[3][1] = 'red';
+    wall[2] = [null, 'yellow', null, null, null];
+    expect(canCompleteAnyRow(wall, 'crystal_double')).toBe(false);
+  });
+
+  it('ends the match with final scores once nobody can complete a row', () => {
+    const s = readyToTile('crystal_double', 0, 'red');
+    s.players[0].wall = blockedWall();
+    s.players[0].patternLines[0] = { capacity: 1, color: null, count: 0 };
+    expect(finishDraft(s).lastRoundRecap!.triggersGameEnd).toBe(false);
+
+    s.players[0].score = 12;
+    s.players[1].score = 7;
+    s.players[1].wall = blockedWall();
+    const recap = finishDraft(s);
+    expect(recap.lastRoundRecap!.triggersGameEnd).toBe(true);
+    const end = continueFromRoundRecap(recap);
+    expect(end.phase).toBe('game_over');
+    expect(end.finalBonuses).toHaveLength(2);
+    expect(end.winnerIndices).toEqual([0]);
+    expect(isLegalTransition(wire(recap), wire(end))).toBe(true);
+    expect(isValidGameState(wire(end))).toBe(true);
+  });
+
+  it('ends real games in which taking the first open space blocked every row', () => {
+    for (const seed of [79191, 102948]) {
+      let s = createNewGame({ mode: 'pass_and_play', variant: 'crystal_double', playerCount: 2, seed });
+      for (let i = 0; i < 400 && s.phase !== 'game_over'; i++) {
+        if (s.phase === 'drafting') s = applyDraftMove(s, searchBestMove(s, { maxNodes: 30_000 })!.move);
+        else if (s.phase === 'wall_choice') s = applyWallColumnChoice(s, s.pendingWallChoice!.legalCols[0]);
+        else s = continueFromRoundRecap(s);
+      }
+      expect(s.phase, `seed ${seed}`).toBe('game_over');
+      expect(s.finalBonuses!.map((b) => b.completedRows)).toEqual([0, 0]);
+    }
+  }, 60_000);
 
   it('uses the lighter floor line on both sides', () => {
     for (const side of SIDES) {
