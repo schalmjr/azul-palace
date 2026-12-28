@@ -43,7 +43,7 @@ function isValidPlayer(raw: unknown): raw is PlayerState {
         isInt(l.count) &&
         l.count >= 0 &&
         l.count <= i + 1 &&
-        (l.color === null ? l.count === 0 : isTile(l.color))
+        (l.color === null ? l.count === 0 : l.count > 0 && isTile(l.color))
     ) &&
     Array.isArray(p.wall) &&
     p.wall.length === WALL_SIZE &&
@@ -90,6 +90,7 @@ function hasPhaseData(g: Partial<GameState>, playerCount: number): boolean {
         w.row < WALL_SIZE &&
         isTile(w.color) &&
         Array.isArray(w.legalCols) &&
+        w.legalCols.length > 0 &&
         w.legalCols.every((c: unknown) => isInt(c) && c >= 0 && c < WALL_SIZE) &&
         Array.isArray(w.remainingQueue) &&
         w.remainingQueue.every(

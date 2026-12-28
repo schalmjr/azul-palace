@@ -35,6 +35,7 @@ import {
   uploadCloudSave,
   type CloudSaveDoc,
 } from './firebase/sync';
+import { createTableAuditor, type TableWarning } from './firebase/audit';
 import {
   canConfirmMatchEnd,
   canFinalizeUnansweredEnd,
@@ -186,6 +187,25 @@ export const App: React.FC = () => {
     );
     return () => unsub();
   }, [user, activeRoomCode]);
+
+  // Replay the table's moves through the game rules and warn about any that break them
+  const [tableWarnings, setTableWarnings] = useState<TableWarning[]>([]);
+  const auditTable = useMemo(() => createTableAuditor(), [user?.uid, activeRoomCode]);
+  useEffect(() => {
+    setTableWarnings([]);
+  }, [auditTable]);
+  useEffect(() => {
+    if (!activeRoom || activeRoom.code !== activeRoomCode || activeRoom.status === 'lobby') return;
+    let current = true;
+    // A failed read is retried with the next table update
+    auditTable(activeRoom).then(
+      (found) => current && setTableWarnings(found),
+      () => {}
+    );
+    return () => {
+      current = false;
+    };
+  }, [auditTable, activeRoom, activeRoomCode]);
 
   // Resolve the active GameState (either online room or local game)
   const isOnlineGame = Boolean(activeRoom && activeRoom.status !== 'lobby' && activeRoom.stateJson);
@@ -729,6 +749,28 @@ export const App: React.FC = () => {
                 )}
               </div>
             </div>
+
+            {isOnlineGame && activeRoom && tableWarnings.some((w) => w.uid !== user?.uid) && (
+              <div
+                role="alert"
+                className="rounded-xl px-3.5 py-2.5 border border-rose-500/60 bg-rose-500/15 text-xs sm:text-sm space-y-1"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                <strong>⚠️ {pt ? 'Jogada fora das regras' : 'A move broke the rules'}</strong>
+                {tableWarnings
+                  .filter((w) => w.uid !== user?.uid)
+                  .map((w) => {
+                    const name = activeRoom.names[activeRoom.owners.indexOf(w.uid)] ?? '?';
+                    return (
+                      <p key={`${w.uid}-${w.round}`}>
+                        {pt
+                          ? `${name} enviou um tabuleiro na Rodada ${w.round} que não segue as regras do jogo. O placar pode não ser válido.`
+                          : `${name} sent a board in Round ${w.round} that doesn't follow the game rules. The score may not be valid.`}
+                      </p>
+                    );
+                  })}
+              </div>
+            )}
 
             {/* Guided Tutorial Banner */}
             {state.tutorialActive && (

@@ -65,6 +65,18 @@ describe('save validation', () => {
       'unknown phase': (s) => (s.phase = 'nope'),
       'unknown tile color': (s) => (s.factories[0][0] = 'pink'),
       'short wall': (s) => s.players[0].wall.pop(),
+      'colored line without tiles': (s) => (s.players[0].patternLines[2].color = 'red'),
+      'wall choice with no columns': (s) => {
+        s.phase = 'wall_choice';
+        s.pendingWallChoice = {
+          playerIndex: 0,
+          row: 0,
+          color: 'blue',
+          legalCols: [],
+          remainingQueue: [],
+          partialSummaries: [0, 1].map((playerIndex) => ({ playerIndex, placements: [], floorItems: [] })),
+        };
+      },
       'recap phase without a recap': (s) => (s.phase = 'round_recap'),
       'wall choice without a choice': (s) => (s.phase = 'wall_choice'),
       'game over without bonuses': (s) => (s.phase = 'game_over'),

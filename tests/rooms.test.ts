@@ -14,6 +14,7 @@ const client = vi.hoisted(() => ({
 vi.mock('../src/firebase/client', () => client);
 
 import { chooseAIMove } from '../src/engine/ai';
+import { createTableAuditor } from '../src/firebase/audit';
 import { applyDraftMove, applyWallColumnChoice, continueFromRoundRecap } from '../src/engine/gameReducer';
 import type { WallVariant } from '../src/types/game';
 import {
@@ -95,6 +96,7 @@ describe('online tables under firestore.rules', { timeout: 60_000 }, () => {
     const done = await read(code);
     expect(done.status).toBe('over');
     expect(parseRoomState(done)!.phase).toBe('game_over');
+    expect(await createTableAuditor()(done)).toEqual([]);
   });
 
   it('lets the proposer finish an unanswered match, but only after the away window', async () => {
@@ -129,6 +131,48 @@ describe('online tables under firestore.rules', { timeout: 60_000 }, () => {
     as('bob');
     await resolveOnlineMatchEnd(code, false);
     expect((await read(code)).status).toBe('playing');
+  });
+
+  it('names the player behind a forged board and does not blame the honest moves after it', async () => {
+    const code = await startTable();
+    as('bob');
+    const audit = createTableAuditor();
+    let room = await read(code);
+    expect(await audit(room)).toEqual([]);
+
+    as('alice');
+    const s = parseRoomState(room)!;
+    const forged = applyDraftMove(s, chooseAIMove(s, 'master')!);
+    forged.players[0].score = 999;
+    await pushOnlineMove(code, room.moves, forged);
+    room = await read(code);
+    as('bob');
+    expect(await audit(room)).toEqual([{ uid: 'alice', round: 1 }]);
+
+    await playMove(code, room);
+    room = await read(code);
+    expect(await audit(room)).toEqual([{ uid: 'alice', round: 1 }]);
+    // Someone opening the table later reaches the same conclusion from the log alone
+    expect(await createTableAuditor()(room)).toEqual([{ uid: 'alice', round: 1 }]);
+  });
+
+  it('notices a player who keeps the turn, and accepts play that resumes after a dispute', async () => {
+    const code = await startTable();
+    const room = await read(code);
+    as('alice');
+    const s = parseRoomState(room)!;
+    const next = applyDraftMove(s, chooseAIMove(s, 'master')!);
+    await pushOnlineMove(code, room.moves, next);
+    expect(await createTableAuditor()(await read(code))).toEqual([]);
+    await updateDoc(doc(dbFor('admin'), 'rooms', code), { turn: 0 });
+    expect(await createTableAuditor()(await read(code))).toEqual([{ uid: 'alice', round: 1 }]);
+
+    const second = await startTable();
+    const { other } = await playToEnd(second);
+    as(other);
+    await resolveOnlineMatchEnd(second, false);
+    await playToEnd(second);
+    expect(await createTableAuditor()(await read(second))).toEqual([]);
   });
 
   it('allows a stand-in only after 3 minutes, and lets the player reclaim the seat', async () => {
