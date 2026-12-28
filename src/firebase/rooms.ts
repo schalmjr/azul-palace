@@ -285,6 +285,21 @@ export async function startOnlineRoom(code: string): Promise<void> {
   }
 }
 
+/** A move this device has made that the table has not confirmed yet. */
+export interface SendingMove {
+  code: string;
+  /** The table's move count when it was made */
+  moves: number;
+  state: GameState;
+}
+
+/** The move still on its way to `room`, or null once the table has moved on. */
+export function getSendingMove(room: OnlineRoom | null, sending: SendingMove | null): SendingMove | null {
+  return room && sending && room.status === 'playing' && room.code === sending.code && room.moves === sending.moves
+    ? sending
+    : null;
+}
+
 export async function pushOnlineMove(code: string, expectedMoves: number, nextState: GameState): Promise<void> {
   const user = auth.currentUser;
   if (!user) throw new Error('Must be signed in.');

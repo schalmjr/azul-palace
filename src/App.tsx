@@ -49,6 +49,7 @@ import {
   canFinalizeUnansweredEnd,
   canStandInForTurn,
   formatRoomCode,
+  getSendingMove,
   isProposedEndVerified,
   isRoomMyTurn,
   normalizeRoomCode,
@@ -60,6 +61,7 @@ import {
   subscribeMyRooms,
   subscribeRoom,
   type OnlineRoom,
+  type SendingMove,
 } from './firebase/rooms';
 import { HomePage } from './components/HomePage';
 import { FactoryArea, type SelectedDraft } from './components/FactoryArea';
@@ -118,6 +120,7 @@ export const App: React.FC = () => {
   const [groupsFailed, setGroupsFailed] = useState(false);
   const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
   const [activeRoom, setActiveRoom] = useState<OnlineRoom | null>(null);
+  const [lastSent, setLastSent] = useState<SendingMove | null>(null);
 
   // Modals & transient UI
   const [setupOpen, setSetupOpen] = useState(false);
@@ -244,7 +247,9 @@ export const App: React.FC = () => {
     () => (activeRoom ? parseRoomState(activeRoom) : null),
     [activeRoom]
   );
-  const state: GameState | null = isOnlineGame ? onlineState : localBundle?.state ?? null;
+  // Show the player's own move right away instead of leaving the line empty until the server answers
+  const sendingMove = getSendingMove(activeRoom, lastSent);
+  const state: GameState | null = isOnlineGame ? sendingMove?.state ?? onlineState : localBundle?.state ?? null;
   // What the table shows: the end-of-round scoring plays on it before the recap opens
   const { shown, frame: playbackFrame, skip: skipPlayback } = useRoundPlayback(state, motionTiming);
   const isScoring = playbackFrame !== null;
@@ -505,14 +510,22 @@ export const App: React.FC = () => {
     setShowCoachMove(false);
 
     if (isOnlineGame && activeRoom) {
+      const sent: SendingMove = { code: activeRoom.code, moves: activeRoom.moves, state: next };
+      // A match end is only a proposal until another player confirms it, so it is not shown early
+      if (next.phase !== 'game_over') setLastSent(sent);
       try {
-        await pushOnlineMove(activeRoom.code, activeRoom.moves, next);
+        await pushOnlineMove(sent.code, sent.moves, next);
       } catch (err) {
+        setLastSent((current) => (current === sent ? null : current));
         const msg = err instanceof Error ? err.message : String(err);
         if (msg === 'STALE_MOVE') {
           notify(pt ? 'A mesa foi atualizada — tente novamente.' : 'Table updated — please retry your move.');
         } else {
-          notify(pt ? 'Erro ao enviar jogada online.' : 'Could not sync online move.');
+          notify(
+            pt
+              ? 'Sua jogada não foi enviada e foi desfeita. Verifique a conexão e tente novamente.'
+              : 'Your move could not be sent, so it was taken back. Check your connection and try again.'
+          );
         }
       }
       return;
@@ -535,11 +548,11 @@ export const App: React.FC = () => {
     const active = state.players[state.activePlayerIndex];
     if (!active || active.isAI) return false;
     if (isOnlineGame) {
-      if (!activeRoom || !user) return false;
+      if (!activeRoom || !user || sendingMove) return false;
       return isRoomMyTurn(activeRoom, user.uid);
     }
     return true;
-  }, [state, isOnlineGame, activeRoom, user]);
+  }, [state, isOnlineGame, activeRoom, user, sendingMove]);
 
   // Coach suggestion for active human player
   const coachActive = Boolean(state?.coachEnabled && canInteractNow && state.phase === 'drafting');
