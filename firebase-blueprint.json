@@ -161,6 +161,65 @@
         }
       },
       "required": ["moveNumber", "actorId", "round", "stateJson", "createdAt"]
+    },
+    "FriendGroup": {
+      "title": "Friend Group",
+      "description": "Up to 20 friends who share a Daily Challenge leaderboard, joined by a 6-character code.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "6-character uppercase group invite code.",
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Group title.",
+          "maxLength": 30
+        },
+        "members": {
+          "type": "array",
+          "description": "UIDs of the friends in the group (at most 20)."
+        },
+        "names": {
+          "type": "object",
+          "description": "Display name of each member, keyed by UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Immutable Firestore server timestamp stamped on creation."
+        }
+      },
+      "required": ["code", "name", "members", "names", "createdAt"]
+    },
+    "DailyScore": {
+      "title": "Daily Score",
+      "description": "A member's first finished Daily Challenge of one day. Immutable. The score is reported by the browser and not verified.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player.",
+          "maxLength": 128
+        },
+        "day": {
+          "type": "string",
+          "description": "Calendar day of the challenge, YYYY-MM-DD."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Final score."
+        },
+        "won": {
+          "type": "boolean",
+          "description": "Whether the player beat the AI."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Firestore server timestamp stamped on creation."
+        }
+      },
+      "required": ["uid", "day", "score", "won", "createdAt"]
     }
   },
   "firestore": {
@@ -175,6 +234,14 @@
     "/rooms/{roomCode}/moves/{moveNum}": {
       "schema": "RoomMove",
       "description": "Immutable append-only move history for online tables."
+    },
+    "/groups/{groupCode}": {
+      "schema": "FriendGroup",
+      "description": "Friends who share a Daily Challenge leaderboard."
+    },
+    "/groups/{groupCode}/scores/{scoreId}": {
+      "schema": "DailyScore",
+      "description": "Daily Challenge results (ID is {day}_{uid})."
     }
   }
 }

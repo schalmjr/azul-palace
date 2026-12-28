@@ -10,6 +10,10 @@ interface FinalScoreModalProps {
   newAchievements: AchievementDef[];
   onClose: () => void;
   onPlayAgain: () => void;
+  /** Missing while there is no replay to show. */
+  onWatchReplay?: () => void;
+  /** Only after a Daily Challenge. */
+  onOpenLeaderboard?: () => void;
   onGoHome: () => void;
 }
 
@@ -118,6 +122,8 @@ export const FinalScoreModal: React.FC<FinalScoreModalProps> = ({
   newAchievements,
   onClose,
   onPlayAgain,
+  onWatchReplay,
+  onOpenLeaderboard,
   onGoHome,
 }) => {
   const pt = useLocale() === 'pt-BR';
@@ -227,6 +233,31 @@ export const FinalScoreModal: React.FC<FinalScoreModalProps> = ({
                 </span>
               ))}
             </div>
+          </div>
+        )}
+
+        {(onWatchReplay || onOpenLeaderboard) && (
+          <div className="flex flex-wrap gap-2">
+            {onWatchReplay && (
+              <button
+                type="button"
+                onClick={onWatchReplay}
+                className="flex-1 min-w-40 px-4 py-2.5 rounded-xl text-sm font-bold border cursor-pointer hover:bg-white/10"
+                style={{ borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+              >
+                💡 {pt ? 'Ver melhor jogada perdida' : 'See your best missed move'}
+              </button>
+            )}
+            {onOpenLeaderboard && (
+              <button
+                type="button"
+                onClick={onOpenLeaderboard}
+                className="flex-1 min-w-40 px-4 py-2.5 rounded-xl text-sm font-bold border cursor-pointer hover:bg-white/10"
+                style={{ borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+              >
+                🏅 {pt ? 'Placar dos amigos' : 'Friends leaderboard'}
+              </button>
+            )}
           </div>
         )}
 

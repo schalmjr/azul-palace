@@ -12,18 +12,22 @@ import {
 } from './engine/gameReducer';
 import { chooseAIWallCol, type CoachAdvice } from './engine/ai';
 import { thinkOfAdvice, thinkOfMove } from './engine/thinking';
-import { getDailySeed, getTodayKey } from './engine/daily';
+import { getDailySeed, getTodayKey, previousDayKey } from './engine/daily';
 import {
   createSaveId,
+  listReplays,
   listSaveSlots,
   loadActiveGame,
   MAX_MANUAL_SLOTS,
   persistActiveGame,
   pushUndoHistory,
+  saveReplay,
   upsertSaveSlot,
   type SavedBundle,
+  type SavedReplay,
 } from './engine/storage';
-import { recordFinishedMatch, type AchievementDef } from './engine/records';
+import { claimFirstDailyResult, getDailyStreak, loadRecords, recordFinishedMatch, type AchievementDef } from './engine/records';
+import { recordAction, replayLogFromStates, rewindReplayLog, startReplayLog } from './engine/replay';
 import { soundFx } from './engine/sound';
 import { applyTheme, loadTheme, type ThemeId } from './theme';
 import { usePreferences } from './preferences';
@@ -38,7 +42,8 @@ import {
   uploadCloudSave,
   type CloudSaveDoc,
 } from './firebase/sync';
-import { createTableAuditor, type TableWarning } from './firebase/audit';
+import { createTableAuditor, fetchTableStates, type TableWarning } from './firebase/audit';
+import { postDailyScore, subscribeMyGroups, type FriendGroup } from './firebase/groups';
 import {
   canConfirmMatchEnd,
   canFinalizeUnansweredEnd,
@@ -71,6 +76,8 @@ import { SettingsModal } from './components/SettingsModal';
 import { RecordsModal } from './components/RecordsModal';
 import { SavesModal } from './components/SavesModal';
 import { OnlineLobbyModal } from './components/OnlineLobbyModal';
+import { LeaderboardModal } from './components/LeaderboardModal';
+import { ReplayModal } from './components/ReplayModal';
 import { ReplaceGameModal } from './components/ReplaceGameModal';
 
 export const App: React.FC = () => {
@@ -88,6 +95,11 @@ export const App: React.FC = () => {
     return normalizeRoomCode(params.get('table') ?? '') ?? '';
   });
 
+  // Friends leaderboard invite (?friends=ABCDEF)
+  const [friendsInvite, setFriendsInvite] = useState<string>(
+    () => normalizeRoomCode(new URLSearchParams(window.location.search).get('friends') ?? '') ?? ''
+  );
+
   // Local active match & undo history
   const [saveId, setSaveId] = useState<string>(() => loadActiveGame()?.id ?? createSaveId());
   const [localBundle, setLocalBundle] = useState<SavedBundle | null>(() => loadActiveGame()?.bundle ?? null);
@@ -102,6 +114,8 @@ export const App: React.FC = () => {
   const [authNeedsBrowser, setAuthNeedsBrowser] = useState(false);
   const [cloudSaves, setCloudSaves] = useState<CloudSaveDoc[]>([]);
   const [myRooms, setMyRooms] = useState<OnlineRoom[]>([]);
+  const [groups, setGroups] = useState<FriendGroup[] | null>(null);
+  const [groupsFailed, setGroupsFailed] = useState(false);
   const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
   const [activeRoom, setActiveRoom] = useState<OnlineRoom | null>(null);
 
@@ -112,6 +126,9 @@ export const App: React.FC = () => {
   const [recordsOpen, setRecordsOpen] = useState(false);
   const [savesOpen, setSavesOpen] = useState(false);
   const [onlineOpen, setOnlineOpen] = useState<boolean>(() => Boolean(initialInvite));
+  const [leaderboardOpen, setLeaderboardOpen] = useState<boolean>(() => Boolean(friendsInvite));
+  const [watchedReplay, setWatchedReplay] = useState<SavedReplay | null>(null);
+  const [finishedReplay, setFinishedReplay] = useState<SavedReplay | null>(null);
   const [finalModalOpen, setFinalModalOpen] = useState(false);
   const [newAchievements, setNewAchievements] = useState<AchievementDef[]>([]);
   const [selected, setSelected] = useState<SelectedDraft | null>(null);
@@ -139,13 +156,18 @@ export const App: React.FC = () => {
   useEffect(() => {
     let unsubSaves: (() => void) | null = null;
     let unsubRooms: (() => void) | null = null;
+    let unsubGroups: (() => void) | null = null;
 
     const unsubAuth = subscribeAuth((nextUser) => {
       setUser(nextUser);
       unsubSaves?.();
       unsubRooms?.();
+      unsubGroups?.();
       unsubSaves = null;
       unsubRooms = null;
+      unsubGroups = null;
+      setGroups(null);
+      setGroupsFailed(false);
 
       if (!nextUser) {
         setCloudSaves([]);
@@ -163,11 +185,13 @@ export const App: React.FC = () => {
         (rooms) => setMyRooms(rooms),
         () => {}
       );
+      unsubGroups = subscribeMyGroups(nextUser.uid, setGroups, () => setGroupsFailed(true));
     });
 
     return () => {
       unsubSaves?.();
       unsubRooms?.();
+      unsubGroups?.();
       unsubAuth();
     };
   }, []);
@@ -302,14 +326,46 @@ export const App: React.FC = () => {
       isOnlineGame && activeRoom && user
         ? Math.max(0, activeRoom.owners.indexOf(user.uid))
         : 0;
-    const { newlyUnlocked, store } = recordFinishedMatch(state, myIdx);
+    const { newlyUnlocked, store } = recordFinishedMatch(state, myIdx, user?.uid);
     setNewAchievements(newlyUnlocked);
     setFinalModalOpen(true);
     soundFx.playVictory();
     if (user) {
       void uploadCloudRecords(store).catch(() => {});
     }
+
+    const keepReplay = (log: SavedReplay['log'] | null | undefined) => {
+      if (!log || log.actions.length === 0) return;
+      const replay = { gameId: state.gameId, myIndex: myIdx, log };
+      saveReplay(replay);
+      setFinishedReplay(replay);
+    };
+    if (isOnlineGame && activeRoom) {
+      fetchTableStates(activeRoom.code).then((states) => keepReplay(replayLogFromStates(states)), () => {});
+    } else {
+      keepReplay(localBundle?.replay);
+    }
   }, [state?.phase, state?.gameId, isOnlineGame, activeRoom?.status, activeRoom, user]);
+
+  // Show friends the first Daily result of today and yesterday, which may have been played offline or signed out
+  const postedScoresRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!user || !groups || groups.length === 0) return;
+    const today = getTodayKey();
+    for (const day of [today, previousDayKey(today)]) {
+      const result = claimFirstDailyResult(day, user.uid);
+      if (!result) continue;
+      for (const { code } of groups) {
+        const key = `${user.uid}/${code}/${day}`;
+        if (postedScoresRef.current.has(key)) continue;
+        postedScoresRef.current.add(key);
+        // A failed post is tried again the next time this runs
+        postDailyScore(code, { day, score: result.myScore, won: result.won }).catch(() =>
+          postedScoresRef.current.delete(key)
+        );
+      }
+    }
+  }, [user, groups, finalModalOpen]);
 
   // Automated AI turn execution (local games only)
   useEffect(() => {
@@ -326,7 +382,9 @@ export const App: React.FC = () => {
       void Promise.all([thinkOfMove(state, active.aiDifficulty ?? 'artisan'), pause]).then(([move]) => {
         if (!current || !move) return;
         const next = applyDraftMove(state, move);
-        setLocalBundle((prev) => (prev ? { state: next, history: prev.history } : null));
+        setLocalBundle((prev) =>
+          prev ? { state: next, history: prev.history, replay: recordAction(prev.replay, state, next) } : null
+        );
         if (move.target.kind === 'floor') soundFx.playFloorDrop();
         else soundFx.playTilePlace(2);
       });
@@ -347,7 +405,9 @@ export const App: React.FC = () => {
           active.aiDifficulty ?? 'artisan'
         );
         const next = applyWallColumnChoice(state, col);
-        setLocalBundle((prev) => (prev ? { state: next, history: prev.history } : null));
+        setLocalBundle((prev) =>
+          prev ? { state: next, history: prev.history, replay: recordAction(prev.replay, state, next) } : null
+        );
         soundFx.playWallScore(2);
       }, delay);
       return () => window.clearTimeout(timer);
@@ -406,7 +466,7 @@ export const App: React.FC = () => {
     setActiveRoomCode(null);
     setActiveRoom(null);
     setSaveId(createSaveId());
-    setLocalBundle({ state: nextState, history: [] });
+    setLocalBundle({ state: nextState, history: [], replay: startReplayLog(nextState) });
     setSelected(null);
     setShowCoachMove(false);
     setViewingIndex(0);
@@ -463,6 +523,7 @@ export const App: React.FC = () => {
       return {
         state: next,
         history: recordUndo ? pushUndoHistory(prev.history, prev.state) : prev.history,
+        replay: recordAction(prev.replay, prev.state, next),
       };
     });
   };
@@ -541,10 +602,19 @@ export const App: React.FC = () => {
     setLocalBundle({
       state: prevState,
       history: localBundle.history.slice(0, -1),
+      replay: rewindReplayLog(localBundle.replay, prevState),
     });
     setSelected(null);
     soundFx.playTileSelect();
   };
+
+  // After a reload the finished match's replay comes from this device's storage
+  const finalReplay = useMemo(() => {
+    if (!state || state.phase !== 'game_over') return null;
+    return finishedReplay?.gameId === state.gameId
+      ? finishedReplay
+      : listReplays().find((r) => r.gameId === state.gameId) ?? null;
+  }, [state?.phase, state?.gameId, finishedReplay]);
 
   const canUndo = !isOnlineGame && !isScoring && Boolean(localBundle && localBundle.history.length > 0);
 
@@ -666,6 +736,7 @@ export const App: React.FC = () => {
           }}
           onStartTutorial={handleStartTutorial}
           onStartDaily={handleStartDaily}
+          onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onOpenSetup={() => setSetupOpen(true)}
           onOpenOnline={() => setOnlineOpen(true)}
           onOpenRules={() => setRulesOpen(true)}
@@ -1019,6 +1090,8 @@ export const App: React.FC = () => {
               if (state.dailyKey) handleStartDaily();
               else setSetupOpen(true);
             }}
+            onWatchReplay={finalReplay ? () => setWatchedReplay(finalReplay) : undefined}
+            onOpenLeaderboard={state.dailyKey ? () => setLeaderboardOpen(true) : undefined}
             onGoHome={() => {
               setFinalModalOpen(false);
               setScreen('home');
@@ -1044,7 +1117,33 @@ export const App: React.FC = () => {
           soundFx.setEnabled(next);
         }}
       />
-      <RecordsModal open={recordsOpen} onClose={() => setRecordsOpen(false)} />
+      <RecordsModal open={recordsOpen} onClose={() => setRecordsOpen(false)} onWatchReplay={setWatchedReplay} />
+      <LeaderboardModal
+        open={leaderboardOpen}
+        onClose={() => {
+          setLeaderboardOpen(false);
+          if (friendsInvite) {
+            // Otherwise every reload would open the invite again
+            setFriendsInvite('');
+            const url = new URL(window.location.href);
+            url.searchParams.delete('friends');
+            window.history.replaceState(null, '', url);
+          }
+        }}
+        user={user}
+        groups={groups}
+        unavailable={groupsFailed}
+        initialInviteCode={friendsInvite}
+        authNeedsBrowser={authNeedsBrowser}
+        playedToday={getDailyStreak(loadRecords().matches, getTodayKey()).playedToday}
+        onSignIn={handleSignIn}
+        onPlayDaily={() => {
+          setLeaderboardOpen(false);
+          setFinalModalOpen(false);
+          handleStartDaily();
+        }}
+      />
+      <ReplayModal replay={watchedReplay} onClose={() => setWatchedReplay(null)} />
       <SavesModal
         open={savesOpen}
         onClose={() => setSavesOpen(false)}

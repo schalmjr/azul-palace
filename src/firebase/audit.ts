@@ -27,6 +27,13 @@ function parseState(json: string): GameState | null {
   }
 }
 
+/** Every board of an online table in the order they were played, for its replay. */
+export async function fetchTableStates(code: string): Promise<GameState[]> {
+  const snap = await getDocs(query(collection(db, 'rooms', code, 'moves'), orderBy('moveNumber')));
+  const states = snap.docs.map((d) => parseState((d.data() as MoveDoc).stateJson));
+  return states.every((s) => s !== null) ? states : [];
+}
+
 /**
  * Replays a table's move log through the game rules and reports moves they do not allow.
  * Firestore rules only check whose turn it is, so this is how honest players notice a forged board.

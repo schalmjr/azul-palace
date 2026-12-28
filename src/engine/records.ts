@@ -10,6 +10,8 @@ export interface MatchRecord {
   playerCount: number;
   aiDifficulty?: AIDifficulty;
   dailyKey?: string;
+  /** Google account the match was played or claimed under. Missing when played signed out. */
+  uid?: string;
   myScore: number;
   topScore: number;
   won: boolean;
@@ -98,7 +100,25 @@ export function getDailyStreak(matches: MatchRecord[], todayKey: string): { play
   return { playedToday, streak, todayScore };
 }
 
-export function recordFinishedMatch(state: GameState, myIndex = 0): { newlyUnlocked: AchievementDef[]; store: RecordsStore } {
+/**
+ * The player's first finished Daily for a day, which is the one friends see: every replay deals the same tiles.
+ * A match played signed out is claimed for `uid`, so another account on this device cannot post it too.
+ */
+export function claimFirstDailyResult(dayKey: string, uid: string): MatchRecord | null {
+  const store = loadRecords();
+  const mine = store.matches
+    .filter((m) => m.dailyKey === dayKey && (!m.uid || m.uid === uid))
+    .sort((a, b) => a.playedAt - b.playedAt);
+  const first = mine[0];
+  if (!first) return null;
+  if (!first.uid) {
+    first.uid = uid;
+    saveRecords(store);
+  }
+  return first;
+}
+
+export function recordFinishedMatch(state: GameState, myIndex = 0, uid?: string): { newlyUnlocked: AchievementDef[]; store: RecordsStore } {
   const store = loadRecords();
   if (store.matches.some((m) => m.id === state.gameId)) {
     return { newlyUnlocked: [], store };
@@ -119,6 +139,7 @@ export function recordFinishedMatch(state: GameState, myIndex = 0): { newlyUnloc
     playerCount: state.players.length,
     aiDifficulty: state.players.find((p) => p.isAI)?.aiDifficulty,
     dailyKey: state.dailyKey,
+    ...(uid ? { uid } : {}),
     myScore: me.score,
     topScore,
     won,

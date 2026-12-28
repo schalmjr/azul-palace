@@ -10,8 +10,9 @@ An offline-first, learning-focused browser adaptation of the classic Portuguese 
 - **Game Modes**:
   - **Solo vs. AI**: Apprentice, Artisan, and Master Tiler difficulties (2–4 players).
   - **Pass & Play**: Local 2–4 player matches with optional privacy handoff screen.
-  - **Daily Palace Challenge**: Shared deterministic daily seed with streak tracking.
+  - **Daily Palace Challenge**: Shared deterministic daily seed with streak tracking, plus a private leaderboard for groups of up to 20 friends (today and last 7 days).
   - **Online Multiplayer**: 2–4 player live tables via shareable 6-character invite codes & links, with away-player stand-in support.
+- **Match Replay**: Step through any of your last 10 finished matches and see your best missed move, next to the Coach's pick.
 - **Bilingual (`EN` / `pt-BR`)**: Instant mid-game switching between English and Brazilian Portuguese.
 - **Themes, Audio, Saves & PWA**: 5 Portuguese ceramic visual themes (including sunlit *Lisbon Sun* and *High-Contrast Porcelain*), Web Audio API ceramic sound effects & optional Iberian acoustic ambience, Undo history, local Save Slots, portable Save Codes, optional Google Cloud Sync across devices, 16 Achievements, downloadable PNG summary cards, and offline PWA support.
 
