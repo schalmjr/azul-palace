@@ -34,7 +34,7 @@
   --border-strong: rgba(29, 78, 216, 0.55);
   --text-primary: #1f1a14;
   --text-secondary: #4e4235;
-  --text-muted: #7b6a57;
+  --text-muted: #6b5b49;
   --accent-primary: #1d4ed8;
   --accent-primary-ink: #ffffff;
   --accent-secondary: #c2410c;
@@ -42,6 +42,19 @@
   --glow-bottom: rgba(194, 65, 12, 0.12);
   --dialog-backdrop: rgba(31, 26, 20, 0.55);
   --coaster-bg: radial-gradient(circle at 32% 28%, #ffffff, #f2e8d7 75%, #e2d3bc 100%);
+}
+
+/* The pale status colors are picked for dark themes, so darken their text here. */
+[data-theme='lisbon'] :is(.text-rose-200, .text-rose-300, .text-rose-400) {
+  color: var(--color-rose-700, #be123c);
+}
+
+[data-theme='lisbon'] .text-emerald-400 {
+  color: var(--color-emerald-800, #065f46);
+}
+
+[data-theme='lisbon'] :is(.text-amber-300, .text-amber-400) {
+  color: var(--color-amber-800, #92400e);
 }
 
 [data-theme='sintra'] {

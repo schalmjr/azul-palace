@@ -20,7 +20,7 @@ export const OpponentStrip: React.FC<OpponentStripProps> = ({ state, viewingInde
   const pt = useLocale() === 'pt-BR';
 
   return (
-    <div className="flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-1" role="tablist" aria-label={pt ? 'Jogadores' : 'Players'}>
+    <div className="flex items-stretch gap-2 overflow-x-auto no-scrollbar -mx-1 -mt-1 p-1" role="tablist" aria-label={pt ? 'Jogadores' : 'Players'}>
       {state.players.map((p, idx) => {
         const isTurn = idx === state.activePlayerIndex && state.phase === 'drafting';
         const isViewing = idx === viewingIndex;
@@ -32,8 +32,8 @@ export const OpponentStrip: React.FC<OpponentStripProps> = ({ state, viewingInde
             aria-selected={isViewing}
             onClick={() => onSelectPlayer(idx)}
             className={`surface-card rounded-xl px-2.5 py-2 flex items-center gap-2.5 shrink-0 transition-all cursor-pointer text-left ${
-              isViewing ? 'ring-2 ring-sky-400' : 'opacity-80 hover:opacity-100'
-            } ${isTurn ? 'border-amber-400/80' : ''}`}
+              isViewing ? 'ring-2 ring-sky-400 ring-offset-2 ring-offset-(--bg-canvas)' : 'opacity-80 hover:opacity-100'
+            } ${isTurn ? 'border-amber-400!' : ''}`}
           >
             {/* Mini 5x5 Wall Preview */}
             <div
