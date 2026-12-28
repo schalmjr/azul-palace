@@ -5,6 +5,8 @@ import {
   continueFromRoundRecap,
   createNewGame,
   createTutorialGame,
+  FUN_BOT_NAMES,
+  pickBotNames,
 } from '../gameReducer';
 import { chooseAIMove, getCoachSuggestion } from '../ai';
 import {
@@ -223,5 +225,25 @@ describe('Azul Palace Rules & Engine', () => {
     }
     expect(sawWallChoice).toBe(true);
     expect(state.phase).toBe('round_recap');
+  });
+
+  it('assigns unique, deterministic, fun bot names without colliding with player names', () => {
+    const first = pickBotNames(3, 1234);
+    expect(first).toHaveLength(3);
+    expect(new Set(first).size).toBe(3);
+    expect(pickBotNames(3, 1234)).toEqual(first);
+    first.forEach((name) => expect(FUN_BOT_NAMES).toContain(name));
+
+    const withoutTaken = pickBotNames(3, 1234, [first[0]]);
+    expect(withoutTaken).not.toContain(first[0]);
+    expect(new Set(withoutTaken).size).toBe(3);
+
+    const solo = createNewGame({ mode: 'solo', variant: 'standard', playerCount: 4, seed: 42 });
+    const botNames = solo.players.slice(1).map((p) => p.name);
+    expect(new Set(botNames).size).toBe(3);
+    botNames.forEach((name) => expect(FUN_BOT_NAMES).toContain(name));
+
+    const tutorial = createTutorialGame();
+    expect(FUN_BOT_NAMES).toContain(tutorial.players[1].name);
   });
 });

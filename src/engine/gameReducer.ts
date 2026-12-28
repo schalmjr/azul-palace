@@ -119,13 +119,44 @@ function addLog(
   return [entry, ...log].slice(0, 120);
 }
 
+export const FUN_BOT_NAMES: readonly string[] = [
+  'Sir Grout',
+  'Tile Rex',
+  'Lady Lapis',
+  'Kiln Bill',
+  'Mosaic Mia',
+  'Dom Azulejo',
+  'Tess Era',
+  'Tile Ninja',
+  'Baron Blue',
+  'Grout Scout',
+  'Ouro Otto',
+  'Glaze Grace',
+  'Duke Cobalt',
+  'Shard Bard',
+  'Zé Ladrilho',
+  'Tile Wizard',
+  'Count Kiln',
+  'Trowel Owl',
+  'Clay May',
+  'Pixel Pedro',
+];
+
+export function pickBotNames(count: number, seed: number, takenNames: readonly string[] = []): string[] {
+  const taken = new Set(takenNames.map((n) => n.trim().toLowerCase()).filter(Boolean));
+  const available = FUN_BOT_NAMES.filter((name) => !taken.has(name.toLowerCase()));
+  const pool = available.length >= count ? available : FUN_BOT_NAMES;
+  const nameSeed = hashStringToSeed(`bot-names-${seed}`);
+  return shuffleSeeded(pool, nameSeed).items.slice(0, count);
+}
+
 export function createNewGame(options: NewGameOptions): GameState {
   const seed = options.seed ?? hashStringToSeed(`${Date.now()}-${Math.random()}`);
   const shuffled = shuffleSeeded(createFullBag(), seed);
   const factoryCount = FACTORY_COUNT_BY_PLAYERS[options.playerCount];
   const { factories, bag, lid, rngState } = refillFactories(factoryCount, shuffled.items, [], shuffled.rngState);
 
-  const aiNames = ['Beatriz', 'Duarte', 'Inês'];
+  const aiNames = pickBotNames(options.playerCount - 1, seed, options.playerNames ?? []);
   const players: PlayerState[] = Array.from({ length: options.playerCount }, (_, idx) => {
     const isAI = options.mode === 'solo' && idx > 0;
     const defaultName =
@@ -214,6 +245,7 @@ export function createTutorialGame(): GameState {
   }
   const seed = hashStringToSeed('azul-palace-tutorial-v1');
   const shuffled = shuffleSeeded(fullBag, seed);
+  const [tutorialBotName] = pickBotNames(1, hashStringToSeed(`tutorial-${Date.now()}-${Math.random()}`));
 
   const players: PlayerState[] = [
     {
@@ -228,7 +260,7 @@ export function createTutorialGame(): GameState {
     },
     {
       id: 'p-2',
-      name: 'Beatriz',
+      name: tutorialBotName,
       isAI: true,
       aiDifficulty: 'apprentice',
       score: 0,
