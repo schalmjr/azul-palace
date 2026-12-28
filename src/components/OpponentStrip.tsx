@@ -20,7 +20,7 @@ export const OpponentStrip: React.FC<OpponentStripProps> = ({ state, viewingInde
   const pt = useLocale() === 'pt-BR';
 
   return (
-    <div className="flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-1" role="tablist" aria-label={pt ? 'Jogadores' : 'Players'}>
+    <div className="flex items-stretch gap-2 overflow-x-auto no-scrollbar -mx-1 -mt-1 p-1" role="tablist" aria-label={pt ? 'Jogadores' : 'Players'}>
       {state.players.map((p, idx) => {
         const isTurn = idx === state.activePlayerIndex && state.phase === 'drafting';
         const isViewing = idx === viewingIndex;
