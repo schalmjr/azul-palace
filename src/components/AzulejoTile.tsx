@@ -5,7 +5,7 @@ import { TILE_LABELS, useLocale } from '../i18n';
 
 interface AzulejoTileProps {
   color: FloorItem;
-  size?: 'xs' | 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'fill';
   ghost?: boolean;
   selected?: boolean;
   dimmed?: boolean;
@@ -19,6 +19,8 @@ const SIZE_CLASSES: Record<NonNullable<AzulejoTileProps['size']>, string> = {
   sm: 'w-7 h-7 sm:w-8 sm:h-8 rounded-md',
   md: 'w-9 h-9 sm:w-11 sm:h-11 rounded-lg',
   lg: 'w-11 h-11 sm:w-13 sm:h-13 rounded-xl',
+  /** Takes the size of its container */
+  fill: 'w-full h-full rounded-[18%]',
 };
 
 const PALETTE: Record<TileColor, { base: string; deep: string; border: string; motif: string; accent: string }> = {

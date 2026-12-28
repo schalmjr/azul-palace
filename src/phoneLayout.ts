@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-const PHONE_QUERY = '(width < 48rem)';
+/** Phones and upright tablets: one column, with the whole table fitted to the screen */
+const PHONE_QUERY = '(width < 64rem)';
 const LANDSCAPE_PHONE_QUERY = '(orientation: landscape) and (height < 32rem)';
 
 const subscribe = (query: string) => (cb: () => void) => {
