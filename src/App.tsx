@@ -14,9 +14,12 @@ import { chooseAIMove, chooseAIWallCol, getCoachSuggestion } from './engine/ai';
 import { getDailySeed, getTodayKey } from './engine/daily';
 import {
   createSaveId,
+  listSaveSlots,
   loadActiveGame,
+  MAX_MANUAL_SLOTS,
   persistActiveGame,
   pushUndoHistory,
+  upsertSaveSlot,
   type SavedBundle,
 } from './engine/storage';
 import { recordFinishedMatch, type AchievementDef } from './engine/records';
@@ -32,10 +35,13 @@ import {
   uploadCloudSave,
   type CloudSaveDoc,
 } from './firebase/sync';
+import { createTableAuditor, type TableWarning } from './firebase/audit';
 import {
   canConfirmMatchEnd,
+  canFinalizeUnansweredEnd,
   canStandInForTurn,
   formatRoomCode,
+  isProposedEndVerified,
   isRoomMyTurn,
   normalizeRoomCode,
   parseRoomState,
@@ -60,6 +66,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { RecordsModal } from './components/RecordsModal';
 import { SavesModal } from './components/SavesModal';
 import { OnlineLobbyModal } from './components/OnlineLobbyModal';
+import { ReplaceGameModal } from './components/ReplaceGameModal';
 import { AzulejoTile } from './components/AzulejoTile';
 
 export const App: React.FC = () => {
@@ -102,9 +109,11 @@ export const App: React.FC = () => {
   const [finalModalOpen, setFinalModalOpen] = useState(false);
   const [newAchievements, setNewAchievements] = useState<AchievementDef[]>([]);
   const [selected, setSelected] = useState<SelectedDraft | null>(null);
-  const [viewingIndex, setViewingIndex] = useState<number>(0);
+  const [requestedViewingIndex, setViewingIndex] = useState<number>(0);
   const [showCoachMove, setShowCoachMove] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [pendingStart, setPendingStart] = useState<GameState | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const toastTimerRef = useRef<number | undefined>(undefined);
   const recordedGamesRef = useRef<Set<string>>(new Set());
 
@@ -162,18 +171,41 @@ export const App: React.FC = () => {
       setActiveRoom(null);
       return;
     }
+    // Open the board when a table is picked or its match starts, but leave the player
+    // wherever they are when later moves arrive.
+    let prevStatus: OnlineRoom['status'] | null = null;
     const unsub = subscribeRoom(
       activeRoomCode,
       (room) => {
         setActiveRoom(room);
-        if (room && room.status === 'playing') {
+        if (room?.status === 'playing' && (prevStatus === null || prevStatus === 'lobby')) {
           setScreen('game');
         }
+        prevStatus = room?.status ?? null;
       },
       () => {}
     );
     return () => unsub();
   }, [user, activeRoomCode]);
+
+  // Replay the table's moves through the game rules and warn about any that break them
+  const [tableWarnings, setTableWarnings] = useState<TableWarning[]>([]);
+  const auditTable = useMemo(() => createTableAuditor(), [user?.uid, activeRoomCode]);
+  useEffect(() => {
+    setTableWarnings([]);
+  }, [auditTable]);
+  useEffect(() => {
+    if (!activeRoom || activeRoom.code !== activeRoomCode || activeRoom.status === 'lobby') return;
+    let current = true;
+    // A failed read is retried with the next table update
+    auditTable(activeRoom).then(
+      (found) => current && setTableWarnings(found),
+      () => {}
+    );
+    return () => {
+      current = false;
+    };
+  }, [auditTable, activeRoom, activeRoomCode]);
 
   // Resolve the active GameState (either online room or local game)
   const isOnlineGame = Boolean(activeRoom && activeRoom.status !== 'lobby' && activeRoom.stateJson);
@@ -182,6 +214,19 @@ export const App: React.FC = () => {
     [activeRoom]
   );
   const state: GameState | null = isOnlineGame ? onlineState : localBundle?.state ?? null;
+  // The requested seat can outlive its game when switching to a table with fewer players
+  const viewingIndex = state?.players[requestedViewingIndex]
+    ? requestedViewingIndex
+    : state?.activePlayerIndex ?? 0;
+
+  // Away timers depend on the clock, not on new data, so re-check them while waiting on others
+  const waitingOnOthers = isOnlineGame && (activeRoom?.status === 'playing' || activeRoom?.status === 'pending_over');
+  useEffect(() => {
+    if (!waitingOnOthers) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 5000);
+    return () => window.clearInterval(timer);
+  }, [waitingOnOthers, activeRoom]);
 
   // Persist local game to localStorage (and debounced cloud sync if signed in)
   useEffect(() => {
@@ -287,8 +332,39 @@ export const App: React.FC = () => {
     }
   };
 
-  // Start match helpers
-  const startLocalState = (nextState: GameState) => {
+  // Start match helpers. Returns false when the player must first decide what happens to their current match.
+  const startLocalState = (nextState: GameState): boolean => {
+    const current = localBundle?.state;
+    if (current && current.phase !== 'game_over' && current.actionCounter > 1) {
+      setPendingStart(nextState);
+      return false;
+    }
+    replaceLocalGame(nextState);
+    return true;
+  };
+
+  const handleSaveAndReplace = () => {
+    if (!localBundle || !pendingStart) return;
+    const current = localBundle.state;
+    const id = createSaveId();
+    upsertSaveSlot({
+      id,
+      name: `${pt ? 'Rodada' : 'Round'} ${current.round} · ${current.players.map((p) => p.name).join(', ')}`.slice(0, 60),
+      kind: 'manual',
+      savedAt: Date.now(),
+      bundle: { state: current, history: [] },
+    });
+    // Storage can be full or blocked: keep the current match unless the save really landed
+    if (!listSaveSlots().some((s) => s.id === id)) {
+      notify(pt ? 'Não foi possível salvar a partida atual.' : 'Could not save your current match.');
+      return;
+    }
+    replaceLocalGame(pendingStart);
+    notify(pt ? 'Partida anterior salva em Jogos Salvos.' : 'Previous match saved under Saves.');
+  };
+
+  const replaceLocalGame = (nextState: GameState) => {
+    setPendingStart(null);
     setActiveRoomCode(null);
     setActiveRoom(null);
     setSaveId(createSaveId());
@@ -428,7 +504,7 @@ export const App: React.FC = () => {
 
   // Away stand-in controls for Online Tables
   const showStandIn = Boolean(
-    isOnlineGame && activeRoom && user && canStandInForTurn(activeRoom, user.uid)
+    isOnlineGame && activeRoom && user && canStandInForTurn(activeRoom, user.uid, now)
   );
   const showReclaim = Boolean(
     isOnlineGame &&
@@ -438,6 +514,17 @@ export const App: React.FC = () => {
       activeRoom.owners.includes(user.uid) &&
       activeRoom.seats[activeRoom.owners.indexOf(user.uid)] !== user.uid
   );
+
+  const canFinalize = Boolean(
+    isOnlineGame && activeRoom && user && canFinalizeUnansweredEnd(activeRoom, user.uid, now)
+  );
+  const canDispute = useMemo(() => Boolean(activeRoom && !isProposedEndVerified(activeRoom)), [activeRoom]);
+
+  const runRoomAction = (action: Promise<void>) => {
+    action.catch(() =>
+      notify(pt ? 'Não foi possível atualizar a mesa. Tente novamente.' : 'Could not update the table. Please try again.')
+    );
+  };
 
   // Render Home Screen or Active Game
   return (
@@ -599,7 +686,7 @@ export const App: React.FC = () => {
                 {showStandIn && activeRoom && (
                   <button
                     type="button"
-                    onClick={() => void standInForAwayPlayer(activeRoom.code)}
+                    onClick={() => runRoomAction(standInForAwayPlayer(activeRoom.code))}
                     className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
                     style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
                   >
@@ -609,7 +696,7 @@ export const App: React.FC = () => {
                 {showReclaim && activeRoom && (
                   <button
                     type="button"
-                    onClick={() => void reclaimOwnSeat(activeRoom.code)}
+                    onClick={() => runRoomAction(reclaimOwnSeat(activeRoom.code))}
                     className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
                     style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
                   >
@@ -620,21 +707,32 @@ export const App: React.FC = () => {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => void resolveOnlineMatchEnd(activeRoom.code, true)}
+                      onClick={() => runRoomAction(resolveOnlineMatchEnd(activeRoom.code, true))}
                       className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer bg-emerald-500 text-slate-950"
                     >
                       ✓ {pt ? 'Confirmar Fim da Partida' : 'Confirm Match Result'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void resolveOnlineMatchEnd(activeRoom.code, false)}
-                      className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-rose-400/50 text-rose-300 cursor-pointer"
-                    >
-                      {pt ? 'Contestar' : 'Dispute'}
-                    </button>
+                    {canDispute && (
+                      <button
+                        type="button"
+                        onClick={() => runRoomAction(resolveOnlineMatchEnd(activeRoom.code, false))}
+                        className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-rose-400/50 text-rose-300 cursor-pointer"
+                      >
+                        {pt ? 'Contestar' : 'Dispute'}
+                      </button>
+                    )}
                   </div>
                 )}
-                {isOnlineGame && activeRoom?.status === 'pending_over' && user && !canConfirmMatchEnd(activeRoom, user.uid) && (
+                {canFinalize && activeRoom && (
+                  <button
+                    type="button"
+                    onClick={() => runRoomAction(resolveOnlineMatchEnd(activeRoom.code, true))}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer bg-emerald-500 text-slate-950"
+                  >
+                    ✓ {pt ? 'Ninguém respondeu — Encerrar Partida' : 'No answer — Finish Match'}
+                  </button>
+                )}
+                {isOnlineGame && activeRoom?.status === 'pending_over' && user && !canFinalize && !canConfirmMatchEnd(activeRoom, user.uid) && (
                   <span className="text-xs font-semibold px-3 py-1.5 rounded-xl" style={{ background: 'var(--bg-surface-alt)', color: 'var(--text-secondary)' }}>
                     ⏳ {pt ? 'Aguardando outro jogador confirmar o placar…' : 'Waiting for another player to confirm final scores…'}
                   </span>
@@ -651,6 +749,28 @@ export const App: React.FC = () => {
                 )}
               </div>
             </div>
+
+            {isOnlineGame && activeRoom && tableWarnings.some((w) => w.uid !== user?.uid) && (
+              <div
+                role="alert"
+                className="rounded-xl px-3.5 py-2.5 border border-rose-500/60 bg-rose-500/15 text-xs sm:text-sm space-y-1"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                <strong>⚠️ {pt ? 'Jogada fora das regras' : 'A move broke the rules'}</strong>
+                {tableWarnings
+                  .filter((w) => w.uid !== user?.uid)
+                  .map((w) => {
+                    const name = activeRoom.names[activeRoom.owners.indexOf(w.uid)] ?? '?';
+                    return (
+                      <p key={`${w.uid}-${w.round}`}>
+                        {pt
+                          ? `${name} enviou um tabuleiro na Rodada ${w.round} que não segue as regras do jogo. O placar pode não ser válido.`
+                          : `${name} sent a board in Round ${w.round} that doesn't follow the game rules. The score may not be valid.`}
+                      </p>
+                    );
+                  })}
+              </div>
+            )}
 
             {/* Guided Tutorial Banner */}
             {state.tutorialActive && (
@@ -908,10 +1028,16 @@ export const App: React.FC = () => {
           notify(pt ? 'Você saiu da sua conta Google.' : 'Signed out.');
         }}
         onLoadGame={(loaded) => {
-          startLocalState(loaded);
-          notify(pt ? 'Partida carregada!' : 'Match loaded!');
+          if (startLocalState(loaded)) notify(pt ? 'Partida carregada!' : 'Match loaded!');
         }}
         onNotify={notify}
+      />
+      <ReplaceGameModal
+        open={pendingStart !== null}
+        canSave={pendingStart !== null && listSaveSlots().length < MAX_MANUAL_SLOTS}
+        onSaveAndStart={handleSaveAndReplace}
+        onStartWithoutSaving={() => pendingStart && replaceLocalGame(pendingStart)}
+        onClose={() => setPendingStart(null)}
       />
       <OnlineLobbyModal
         open={onlineOpen}

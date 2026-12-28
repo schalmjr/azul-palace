@@ -1,5 +1,8 @@
-const CACHE_NAME = 'azul-palace-v1';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/azulejo.svg'];
+// `vite build` fills in both placeholders (see precacheServiceWorker in vite.config.ts),
+// so each release caches its own matching index.html, JS, and CSS.
+const CACHE_NAME = 'azul-palace-__BUILD_ID__';
+const BUILD_ASSETS = [/* __BUILD_ASSETS__ */];
+const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/azulejo.svg', ...BUILD_ASSETS];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -25,15 +28,8 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/__/')) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
-          return res;
-        })
-        .catch(() => caches.match('/index.html'))
-    );
+    // The offline copy stays the precached one: a newer index.html would point at assets not cached yet
+    event.respondWith(fetch(request).catch(() => caches.match('/index.html')));
     return;
   }
 

@@ -1,4 +1,5 @@
-import type { GameState } from '../types/game';
+import type { GameState, PlayerState, TileColor } from '../types/game';
+import { MAX_FLOOR_SLOTS, TILE_COLORS, WALL_SIZE } from './constants';
 
 export interface SavedBundle {
   state: GameState;
@@ -16,24 +17,127 @@ export interface SaveSlot {
 const ACTIVE_KEY = 'azul-palace-active-v1';
 const SLOTS_KEY = 'azul-palace-slots-v1';
 const MAX_UNDO = 40;
-const MAX_MANUAL_SLOTS = 12;
+export const MAX_MANUAL_SLOTS = 12;
 
 export function createSaveId(): string {
   return `save-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isInt = (v: unknown): v is number => Number.isInteger(v);
+const isTile = (v: unknown): v is TileColor => TILE_COLORS.includes(v as TileColor);
+const isTiles = (v: unknown): boolean => Array.isArray(v) && v.every(isTile);
+
+function isValidPlayer(raw: unknown): raw is PlayerState {
+  if (!isRecord(raw)) return false;
+  const p = raw as Partial<PlayerState>;
+  return (
+    typeof p.name === 'string' &&
+    isInt(p.score) &&
+    Array.isArray(p.patternLines) &&
+    p.patternLines.length === WALL_SIZE &&
+    p.patternLines.every(
+      (l: unknown, i) =>
+        isRecord(l) &&
+        l.capacity === i + 1 &&
+        isInt(l.count) &&
+        l.count >= 0 &&
+        l.count <= i + 1 &&
+        (l.color === null ? l.count === 0 : l.count > 0 && isTile(l.color))
+    ) &&
+    Array.isArray(p.wall) &&
+    p.wall.length === WALL_SIZE &&
+    p.wall.every(
+      (row: unknown) =>
+        Array.isArray(row) && row.length === WALL_SIZE && row.every((c) => c === null || isTile(c))
+    ) &&
+    Array.isArray(p.floor) &&
+    p.floor.length <= MAX_FLOOR_SLOTS &&
+    p.floor.every((f: unknown) => f === 'first' || isTile(f))
+  );
+}
+
+/** Data the UI and engine dereference in one specific phase. */
+function hasPhaseData(g: Partial<GameState>, playerCount: number): boolean {
+  const isPlayer = (v: unknown) => isInt(v) && v >= 0 && v < playerCount;
+  const areSummaries = (v: unknown) =>
+    Array.isArray(v) &&
+    v.length === playerCount &&
+    v.every(
+      (s: unknown) =>
+        isRecord(s) &&
+        isPlayer(s.playerIndex) &&
+        Array.isArray(s.placements) &&
+        s.placements.every((p: unknown) => isRecord(p) && isTile(p.color)) &&
+        Array.isArray(s.floorItems) &&
+        s.floorItems.every((f: unknown) => f === 'first' || isTile(f))
+    );
+  const areBonuses = (v: unknown) =>
+    Array.isArray(v) &&
+    v.length === playerCount &&
+    v.every((b: unknown) => isRecord(b) && isPlayer(b.playerIndex) && isTiles(b.completedColors));
+
+  switch (g.phase) {
+    case 'drafting':
+      return true;
+    case 'wall_choice': {
+      const w: unknown = g.pendingWallChoice;
+      return (
+        isRecord(w) &&
+        isPlayer(w.playerIndex) &&
+        isInt(w.row) &&
+        w.row >= 0 &&
+        w.row < WALL_SIZE &&
+        isTile(w.color) &&
+        Array.isArray(w.legalCols) &&
+        w.legalCols.length > 0 &&
+        w.legalCols.every((c: unknown) => isInt(c) && c >= 0 && c < WALL_SIZE) &&
+        Array.isArray(w.remainingQueue) &&
+        w.remainingQueue.every(
+          (q: unknown) => isRecord(q) && isPlayer(q.playerIndex) && isInt(q.row) && q.row >= 0 && q.row < WALL_SIZE
+        ) &&
+        areSummaries(w.partialSummaries)
+      );
+    }
+    case 'round_recap': {
+      const r: unknown = g.lastRoundRecap;
+      return isRecord(r) && isPlayer(r.nextFirstPlayerIndex) && areSummaries(r.summaries);
+    }
+    case 'game_over':
+      return areBonuses(g.finalBonuses);
+    default:
+      return false;
+  }
+}
+
+/** Deep enough that anything accepted here can be rendered and played without crashing. */
 export function isValidGameState(raw: unknown): raw is GameState {
-  if (!raw || typeof raw !== 'object') return false;
+  if (!isRecord(raw)) return false;
   const g = raw as Partial<GameState>;
+  const count = Array.isArray(g.players) ? g.players.length : 0;
   return (
     typeof g.gameId === 'string' &&
-    Array.isArray(g.players) &&
-    g.players.length >= 2 &&
-    g.players.length <= 4 &&
+    (g.mode === 'solo' || g.mode === 'pass_and_play' || g.mode === 'online') &&
+    (g.variant === 'standard' || g.variant === 'variant') &&
+    count >= 2 &&
+    count <= 4 &&
+    g.players!.every(isValidPlayer) &&
+    isInt(g.activePlayerIndex) &&
+    g.activePlayerIndex >= 0 &&
+    g.activePlayerIndex < count &&
     Array.isArray(g.factories) &&
-    Array.isArray(g.center) &&
-    typeof g.round === 'number' &&
-    typeof g.phase === 'string'
+    g.factories.every(isTiles) &&
+    isTiles(g.center) &&
+    isTiles(g.bag) &&
+    isTiles(g.lid) &&
+    isInt(g.rngState) &&
+    isInt(g.round) &&
+    isInt(g.actionCounter) &&
+    Array.isArray(g.winnerIndices) &&
+    g.winnerIndices.every((i: unknown) => isInt(i) && i >= 0 && i < count) &&
+    Array.isArray(g.log) &&
+    g.log.every((e: unknown) => isRecord(e) && typeof e.textEn === 'string' && typeof e.textPt === 'string') &&
+    hasPhaseData(g, count)
   );
 }
 

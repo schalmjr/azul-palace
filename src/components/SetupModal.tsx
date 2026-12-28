@@ -29,7 +29,8 @@ export const SetupModal: React.FC<SetupModalProps> = ({ open, onClose, onStart }
       aiDifficulty: difficulty,
       privacyHandoff,
       coachEnabled,
-      playerNames: names.slice(0, playerCount),
+      // Name fields only exist for Pass & Play; never let them rename the AI opponents
+      playerNames: mode === 'pass_and_play' ? names.slice(0, playerCount) : undefined,
     });
     onClose();
   };

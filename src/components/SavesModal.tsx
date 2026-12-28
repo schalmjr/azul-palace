@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import type { GameState } from '../types/game';
 import {
@@ -50,6 +50,11 @@ export const SavesModal: React.FC<SavesModalProps> = ({
   const [slotName, setSlotName] = useState('');
   const [importText, setImportText] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // Slots can also be written from outside this modal
+  useEffect(() => {
+    if (open) setSlots(listSaveSlots());
+  }, [open]);
 
   const handleSaveSlot = async () => {
     if (!currentState) return;

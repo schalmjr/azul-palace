@@ -99,7 +99,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
     setErrorMsg('');
     setBusy(true);
     try {
-      await startOnlineRoom(code, variant);
+      await startOnlineRoom(code);
       onClose();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -180,6 +180,15 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
                   </span>
                   <div className="text-2xl font-mono font-bold tracking-widest mt-0.5">
                     {formatRoomCode(activeRoom.code)}
+                  </div>
+                  <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                    {activeRoom.variant === 'variant'
+                      ? pt
+                        ? 'Parede Cinza (Variante)'
+                        : 'Gray Artisan Wall (Variant)'
+                      : pt
+                        ? 'Parede Padrão (Clássico)'
+                        : 'Standard Wall (Classic)'}
                   </div>
                 </div>
                 <button
