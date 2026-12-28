@@ -16,6 +16,7 @@ const MINI_COLOR: Record<string, string> = {
   red: '#dc2626',
   black: '#334155',
   teal: '#06b6d4',
+  joker: 'linear-gradient(135deg, #fde68a, #f5d0fe, #bae6fd)',
 };
 
 export const OpponentStrip: React.FC<OpponentStripProps> = ({ state, viewingIndex, onSelectPlayer, compact = false }) => {
@@ -24,7 +25,12 @@ export const OpponentStrip: React.FC<OpponentStripProps> = ({ state, viewingInde
   return (
     <div className={`flex items-stretch ${compact ? 'gap-2 w-full' : 'gap-2 overflow-x-auto no-scrollbar -mx-1 -mt-1 p-1'}`} role="tablist" aria-label={pt ? 'Jogadores' : 'Players'}>
       {state.players.map((p, idx) => {
-        const isTurn = idx === state.activePlayerIndex && state.phase === 'drafting';
+        const isTurn =
+          idx === state.activePlayerIndex &&
+          (state.phase === 'drafting' ||
+            state.phase === 'factory_split' ||
+            state.phase === 'double_choice' ||
+            state.phase === 'wall_choice');
         const isViewing = idx === viewingIndex;
         return (
           <button
@@ -72,6 +78,10 @@ export const OpponentStrip: React.FC<OpponentStripProps> = ({ state, viewingInde
               <div className={`flex items-center mt-0.5 text-[11px] whitespace-nowrap ${compact ? 'gap-1' : 'gap-2'}`} style={{ color: 'var(--text-muted)' }}>
                 <strong style={{ color: 'var(--accent-primary)' }}>{p.score} pts</strong>
                 {p.floor.length > 0 && <span className="text-rose-400">↘{p.floor.length}</span>}
+                {p.floorShield !== undefined && <span className="text-emerald-400">🛡</span>}
+                {state.expansions?.doubleScoreMarkers && !p.usedDoubleMarker && (
+                  <span className="text-amber-300 font-bold text-[10px]">×2</span>
+                )}
                 {p.hasFirstMarker && <span className="text-amber-300 font-bold">①</span>}
               </div>
             </div>

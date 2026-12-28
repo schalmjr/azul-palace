@@ -1,6 +1,13 @@
-import type { GameState, WallVariant } from '../types/game';
-import { applyDraftMove, applyWallColumnChoice, continueFromRoundRecap, createNewGame } from './gameReducer';
-import { getLegalDraftMoves } from './rules';
+import type { GameExpansions, GameState, Tile, WallVariant } from '../types/game';
+import {
+  applyDoubleChoice,
+  applyDraftMove,
+  applyFactorySplit,
+  applyWallColumnChoice,
+  continueFromRoundRecap,
+  createNewGame,
+} from './gameReducer';
+import { getDistinctTiles, getDoubleMarkerColor, getLegalDraftMoves } from './rules';
 
 /** The Table Log is display text with no effect on play, so its wording is not compared. */
 const fingerprint = (state: GameState): string =>
@@ -11,17 +18,53 @@ const fingerprint = (state: GameState): string =>
       : value
   );
 
+const CLAIM_FIELDS = ['source', 'color', 'withJokers', 'target', 'kind', 'index', 'row'];
+
 function legalSuccessors(prev: GameState, next: GameState): GameState[] {
   switch (prev.phase) {
     case 'drafting': {
       // The claimed move says which successor to build; it still has to be a legal move
-      const claimed = JSON.stringify(next.lastAction, ['source', 'color', 'target', 'kind', 'index', 'row']);
+      const claimed = JSON.stringify(next.lastAction, CLAIM_FIELDS);
       return getLegalDraftMoves(prev)
-        .filter((move) => JSON.stringify(move, ['source', 'color', 'target', 'kind', 'index', 'row']) === claimed)
+        .filter((move) => JSON.stringify(move, CLAIM_FIELDS) === claimed)
         .map((move) => applyDraftMove(prev, move));
     }
-    case 'wall_choice':
-      return (prev.pendingWallChoice?.legalCols ?? []).map((col) => applyWallColumnChoice(prev, col));
+    case 'factory_split': {
+      const pending = prev.pendingFactorySplit;
+      if (!pending) return [];
+      const distinct = getDistinctTiles(pending.remaining);
+      const out: GameState[] = [];
+      const totalMasks = 1 << distinct.length;
+      for (let mask = 0; mask < totalMasks; mask++) {
+        const assignment: Partial<Record<Tile, 'left' | 'right'>> = {};
+        for (let i = 0; i < distinct.length; i++) {
+          assignment[distinct[i]] = (mask & (1 << i)) !== 0 ? 'right' : 'left';
+        }
+        out.push(applyFactorySplit(prev, assignment));
+      }
+      return out;
+    }
+    case 'double_choice': {
+      const pending = prev.pendingDoubleChoice;
+      if (!pending) return [];
+      return [null, ...pending.options.map((o) => o.row)].map((row) => applyDoubleChoice(prev, row));
+    }
+    case 'wall_choice': {
+      const pending = prev.pendingWallChoice;
+      if (!pending) return [];
+      const player = prev.players[pending.playerIndex];
+      const out: GameState[] = [];
+      for (const col of pending.legalCols) {
+        out.push(applyWallColumnChoice(prev, col, false));
+        if (!player.usedDoubleMarker && prev.doubleMarkers) {
+          const mc = getDoubleMarkerColor(prev.variant, pending.row, col, pending.color);
+          if (mc && prev.doubleMarkers.includes(mc)) {
+            out.push(applyWallColumnChoice(prev, col, true));
+          }
+        }
+      }
+      return out;
+    }
     case 'round_recap':
       return [continueFromRoundRecap(prev)];
     default:
@@ -39,12 +82,18 @@ export function isLegalTransition(prev: GameState, next: GameState): boolean {
 const DEAL_ADVANCE = Math.imul(99, 0x6d2b79f5);
 
 /** Whether an online game's opening board is a fresh shuffled deal for exactly this table. */
-export function isLegalOnlineDeal(state: GameState, variant: WallVariant, playerNames: string[]): boolean {
+export function isLegalOnlineDeal(
+  state: GameState,
+  variant: WallVariant,
+  playerNames: string[],
+  expansions?: GameExpansions
+): boolean {
   const playerCount = playerNames.length;
   if (playerCount !== 2 && playerCount !== 3 && playerCount !== 4) return false;
   const expected = createNewGame({
     mode: 'online',
     variant,
+    ...(expansions && { expansions }),
     playerCount,
     playerNames,
     coachEnabled: false,

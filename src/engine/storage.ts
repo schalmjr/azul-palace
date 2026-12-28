@@ -1,5 +1,5 @@
-import type { GameState, PlayerState, TileColor } from '../types/game';
-import { MAX_FLOOR_SLOTS, TILE_COLORS, WALL_SIZE } from './constants';
+import type { GameState, PlayerState, SpecialFactory, Tile, TileColor } from '../types/game';
+import { ALL_TILES, MAX_FLOOR_SLOTS, TILE_COLORS, WALL_SIZE } from './constants';
 import { WALL_VARIANTS } from './boards';
 import type { ReplayLog } from './replay';
 
@@ -38,8 +38,19 @@ export function createSaveId(): string {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isInt = (v: unknown): v is number => Number.isInteger(v);
-const isTile = (v: unknown): v is TileColor => TILE_COLORS.includes(v as TileColor);
+const isBaseColor = (v: unknown): v is TileColor => TILE_COLORS.includes(v as TileColor);
+const isTile = (v: unknown): v is Tile => ALL_TILES.includes(v as Tile);
 const isTiles = (v: unknown): boolean => Array.isArray(v) && v.every(isTile);
+const isBaseColors = (v: unknown): boolean => Array.isArray(v) && v.every(isBaseColor);
+
+function isValidSpecialFactory(v: unknown): v is SpecialFactory | null {
+  if (v === null) return true;
+  if (!isRecord(v)) return false;
+  if (v.kind === 'extra_tile' || v.kind === 'keep' || v.kind === 'split' || v.kind === 'floor_shield') {
+    return true;
+  }
+  return v.kind === 'magnet' && isBaseColor(v.color);
+}
 
 function isValidPlayer(raw: unknown): raw is PlayerState {
   if (!isRecord(raw)) return false;
@@ -57,7 +68,8 @@ function isValidPlayer(raw: unknown): raw is PlayerState {
         isInt(l.count) &&
         l.count >= 0 &&
         l.count <= i + 1 &&
-        (l.color === null ? l.count === 0 : l.count > 0 && isTile(l.color))
+        (l.color === null ? l.count === 0 : l.count > 0 && isTile(l.color)) &&
+        (l.jokerCount === undefined || (isInt(l.jokerCount) && l.jokerCount >= 0 && l.jokerCount <= (l.count as number)))
     ) &&
     Array.isArray(p.wall) &&
     p.wall.length === WALL_SIZE &&
@@ -67,13 +79,20 @@ function isValidPlayer(raw: unknown): raw is PlayerState {
     ) &&
     Array.isArray(p.floor) &&
     p.floor.length <= MAX_FLOOR_SLOTS &&
-    p.floor.every((f: unknown) => f === 'first' || isTile(f))
+    p.floor.every((f: unknown) => f === 'first' || isTile(f)) &&
+    (p.floorShield === undefined || p.floorShield === 'ready' || p.floorShield === 'first' || isTile(p.floorShield)) &&
+    (p.usedDoubleMarker === undefined || typeof p.usedDoubleMarker === 'boolean')
   );
 }
 
 /** Data the UI and engine dereference in one specific phase. */
 function hasPhaseData(g: Partial<GameState>, playerCount: number): boolean {
   const isPlayer = (v: unknown) => isInt(v) && v >= 0 && v < playerCount;
+  const isQueue = (v: unknown) =>
+    Array.isArray(v) &&
+    v.every(
+      (q: unknown) => isRecord(q) && isPlayer(q.playerIndex) && isInt(q.row) && q.row >= 0 && q.row < WALL_SIZE
+    );
   const areSummaries = (v: unknown) =>
     Array.isArray(v) &&
     v.length === playerCount &&
@@ -84,16 +103,56 @@ function hasPhaseData(g: Partial<GameState>, playerCount: number): boolean {
         Array.isArray(s.placements) &&
         s.placements.every((p: unknown) => isRecord(p) && isTile(p.color)) &&
         Array.isArray(s.floorItems) &&
-        s.floorItems.every((f: unknown) => f === 'first' || isTile(f))
+        s.floorItems.every((f: unknown) => f === 'first' || isTile(f)) &&
+        (s.floorShieldItem === undefined || s.floorShieldItem === 'first' || isTile(s.floorShieldItem))
     );
   const areBonuses = (v: unknown) =>
     Array.isArray(v) &&
     v.length === playerCount &&
-    v.every((b: unknown) => isRecord(b) && isPlayer(b.playerIndex) && isTiles(b.completedColors));
+    v.every((b: unknown) => isRecord(b) && isPlayer(b.playerIndex) && isBaseColors(b.completedColors));
 
   switch (g.phase) {
     case 'drafting':
       return true;
+    case 'factory_split': {
+      const f: unknown = g.pendingFactorySplit;
+      const factoryCount = Array.isArray(g.factories) ? g.factories.length : 0;
+      const isFactory = (v: unknown) => isInt(v) && v >= 0 && v < factoryCount;
+      return (
+        isRecord(f) &&
+        isPlayer(f.playerIndex) &&
+        isFactory(f.factoryIndex) &&
+        isFactory(f.leftIndex) &&
+        isFactory(f.rightIndex) &&
+        isTiles(f.remaining) &&
+        (f.remaining as unknown[]).length > 0
+      );
+    }
+    case 'double_choice': {
+      const d: unknown = g.pendingDoubleChoice;
+      return (
+        isRecord(d) &&
+        isPlayer(d.playerIndex) &&
+        Array.isArray(d.options) &&
+        d.options.length > 0 &&
+        d.options.every(
+          (o: unknown) =>
+            isRecord(o) &&
+            isInt(o.row) &&
+            o.row >= 0 &&
+            o.row < WALL_SIZE &&
+            isInt(o.col) &&
+            o.col >= 0 &&
+            o.col < WALL_SIZE &&
+            isTile(o.color) &&
+            isBaseColor(o.markerColor) &&
+            isInt(o.basePoints) &&
+            isInt(o.doubledPoints)
+        ) &&
+        isQueue(d.remainingQueue) &&
+        areSummaries(d.partialSummaries)
+      );
+    }
     case 'wall_choice': {
       const w: unknown = g.pendingWallChoice;
       return (
@@ -103,13 +162,11 @@ function hasPhaseData(g: Partial<GameState>, playerCount: number): boolean {
         w.row >= 0 &&
         w.row < WALL_SIZE &&
         isTile(w.color) &&
+        (w.doubleMarkerColor === undefined || isBaseColor(w.doubleMarkerColor)) &&
         Array.isArray(w.legalCols) &&
         w.legalCols.length > 0 &&
         w.legalCols.every((c: unknown) => isInt(c) && c >= 0 && c < WALL_SIZE) &&
-        Array.isArray(w.remainingQueue) &&
-        w.remainingQueue.every(
-          (q: unknown) => isRecord(q) && isPlayer(q.playerIndex) && isInt(q.row) && q.row >= 0 && q.row < WALL_SIZE
-        ) &&
+        isQueue(w.remainingQueue) &&
         areSummaries(w.partialSummaries)
       );
     }
@@ -133,6 +190,7 @@ export function isValidGameState(raw: unknown): raw is GameState {
     typeof g.gameId === 'string' &&
     (g.mode === 'solo' || g.mode === 'pass_and_play' || g.mode === 'online') &&
     WALL_VARIANTS.includes(g.variant!) &&
+    (g.expansions === undefined || isRecord(g.expansions)) &&
     count >= 2 &&
     count <= 4 &&
     g.players!.every(isValidPlayer) &&
@@ -141,6 +199,11 @@ export function isValidGameState(raw: unknown): raw is GameState {
     g.activePlayerIndex < count &&
     Array.isArray(g.factories) &&
     g.factories.every(isTiles) &&
+    (g.factorySpecials === undefined ||
+      (Array.isArray(g.factorySpecials) &&
+        g.factorySpecials.length === g.factories.length &&
+        g.factorySpecials.every(isValidSpecialFactory))) &&
+    (g.doubleMarkers === undefined || isBaseColors(g.doubleMarkers)) &&
     isTiles(g.center) &&
     isTiles(g.bag) &&
     isTiles(g.lid) &&
@@ -159,8 +222,15 @@ function isValidReplayLog(raw: unknown): raw is ReplayLog {
   if (!isRecord(raw) || !isValidGameState(raw.start) || !Array.isArray(raw.actions)) return false;
   return raw.actions.every((entry: unknown) => {
     if (!isRecord(entry) || !isInt(entry.at) || !isRecord(entry.action)) return false;
-    const { kind, move, col } = entry.action;
+    const { kind, move, col, assignment, row } = entry.action;
     if (kind === 'draft') return isRecord(move) && isTile(move.color) && isRecord(move.source) && isRecord(move.target);
+    if (kind === 'split') {
+      return (
+        isRecord(assignment) &&
+        Object.entries(assignment).every(([k, v]) => isTile(k) && (v === 'left' || v === 'right'))
+      );
+    }
+    if (kind === 'double') return row === null || (isInt(row) && row >= 0 && row < WALL_SIZE);
     return kind === 'continue' || (kind === 'wall' && isInt(col));
   });
 }

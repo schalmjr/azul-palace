@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { DraftMove, DraftSource, GameState } from '../types/game';
+import type { DraftMove, DraftSource, GameState, Tile } from '../types/game';
 import { getBoard, getPrintedColor } from '../engine/boards';
-import { TILE_COLORS } from '../engine/constants';
+import { ALL_TILES } from '../engine/constants';
 import { buildReplaySteps, type ReplayReview, type ReplayStep } from '../engine/replay';
 import { previewDraftMove } from '../engine/rules';
 import type { SavedReplay } from '../engine/storage';
@@ -22,6 +22,9 @@ const isFrom = (move: DraftMove | null, source: DraftSource) =>
   move.source.kind === source.kind &&
   (source.kind === 'center' || (move.source.kind === 'factory' && move.source.index === source.index));
 
+const isTileTaken = (move: DraftMove | null, color: Tile) =>
+  move !== null && (color === move.color || (Boolean(move.withJokers) && color === 'joker'));
+
 /** The table before a draft, small enough to sit above a whole board on a phone. */
 const ReplayTable: React.FC<{ state: GameState; move: DraftMove | null }> = ({ state, move }) => {
   const pt = useLocale() === 'pt-BR';
@@ -30,16 +33,17 @@ const ReplayTable: React.FC<{ state: GameState; move: DraftMove | null }> = ({ s
     <div className="flex flex-wrap items-center justify-center gap-1.5">
       {state.factories.map((tiles, index) => {
         const active = isFrom(move, { kind: 'factory', index });
+        const hasSpecial = Boolean(state.factorySpecials?.[index]);
         return (
           <div
             key={index}
             aria-label={`${pt ? 'Fábrica' : 'Factory'} ${index + 1}`}
-            className={`surface-coaster rounded-xl w-14 h-14 grid grid-cols-2 gap-1 place-content-center justify-items-center ${
-              active ? 'ring-2 ring-amber-400' : ''
-            } ${tiles.length === 0 ? 'opacity-35' : ''}`}
+            className={`surface-coaster rounded-xl ${tiles.length > 4 ? 'w-18 min-h-14 grid-cols-3' : 'w-14 h-14 grid-cols-2'} grid gap-1 p-1 place-content-center justify-items-center ${
+              hasSpecial ? 'surface-coaster-special' : ''
+            } ${active ? 'ring-2 ring-amber-400' : ''} ${tiles.length === 0 ? 'opacity-35' : ''}`}
           >
             {tiles.map((color, i) => (
-              <AzulejoTile key={i} color={color} size="xs" dimmed={active && color !== move?.color} />
+              <AzulejoTile key={i} color={color} size="xs" dimmed={active && !isTileTaken(move, color)} />
             ))}
           </div>
         );
@@ -51,11 +55,16 @@ const ReplayTable: React.FC<{ state: GameState; move: DraftMove | null }> = ({ s
         }`}
       >
         {state.centerHasFirstMarker && <AzulejoTile color="first" size="xs" />}
-        {TILE_COLORS.flatMap((color) =>
+        {ALL_TILES.flatMap((color) =>
           state.center
             .filter((t) => t === color)
             .map((_, i) => (
-              <AzulejoTile key={`${color}-${i}`} color={color} size="xs" dimmed={centerMove && color !== move?.color} />
+              <AzulejoTile
+                key={`${color}-${i}`}
+                color={color}
+                size="xs"
+                dimmed={centerMove && !isTileTaken(move, color)}
+              />
             ))
         )}
       </div>
@@ -90,21 +99,37 @@ const ReplayBoard: React.FC<{
     <div className="space-y-2">
       <div className="flex items-center justify-center gap-2">
         <div className="space-y-1">
-          {player.patternLines.map((line, row) => (
-            <div key={row} className="flex justify-end gap-1">
-              {Array.from({ length: line.capacity }, (_, slot) => {
-                const fromRight = line.capacity - 1 - slot;
-                const landing =
-                  row === landingRow && fromRight >= line.count && fromRight < line.count + (preview?.placedOnLine ?? 0);
-                const color = fromRight < line.count ? line.color : landing ? move!.color : null;
-                return (
-                  <div key={slot} className={`${CELL} ${landing ? 'ring-2 ring-amber-400' : ''}`} style={CELL_STYLE}>
-                    {color ? <AzulejoTile color={color} size="xs" /> : <Empty />}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
+          {player.patternLines.map((line, row) => {
+            const existingJokers = line.jokerCount ?? (line.color === 'joker' ? line.count : 0);
+            const ghostJokers =
+              row === landingRow && preview ? Math.min(preview.jokerCount, line.capacity - line.count) : 0;
+            return (
+              <div key={row} className="flex justify-end gap-1">
+                {Array.from({ length: line.capacity }, (_, slot) => {
+                  const fromRight = line.capacity - 1 - slot;
+                  const landing =
+                    row === landingRow &&
+                    fromRight >= line.count &&
+                    fromRight < line.count + (preview?.placedOnLine ?? 0);
+                  const color: Tile | null =
+                    fromRight < line.count
+                      ? fromRight < existingJokers
+                        ? 'joker'
+                        : line.color
+                      : landing
+                        ? fromRight < line.count + ghostJokers
+                          ? 'joker'
+                          : move!.color
+                        : null;
+                  return (
+                    <div key={slot} className={`${CELL} ${landing ? 'ring-2 ring-amber-400' : ''}`} style={CELL_STYLE}>
+                      {color ? <AzulejoTile color={color} size="xs" /> : <Empty />}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
         </div>
         <div className="space-y-1">
           {player.wall.map((cells, row) => (
@@ -113,7 +138,13 @@ const ReplayBoard: React.FC<{
                 const guide = getPrintedColor(state.variant, row, col);
                 const doubles = guide !== null && board.printedMultiplier === 2;
                 const picked = wallPick?.row === row && wallPick.col === col;
-                const color = tile ?? (picked ? player.patternLines[row].color : null);
+                const line = player.patternLines[row];
+                const pickedTile: Tile | null = picked
+                  ? (line.jokerCount ?? 0) > 0 || line.color === 'joker'
+                    ? 'joker'
+                    : line.color
+                  : null;
+                const color = tile ?? pickedTile;
                 return (
                   <div key={col} className={`relative ${CELL} ${picked ? 'ring-2 ring-amber-400' : ''}`} style={CELL_STYLE}>
                     {color ? (
@@ -136,6 +167,14 @@ const ReplayBoard: React.FC<{
         </div>
       </div>
       <div className="flex items-end justify-center gap-1">
+        {player.floorShield !== undefined && (
+          <div className="text-center">
+            <span className="block text-[10px] leading-tight font-bold text-emerald-400">🛡0</span>
+            <div className={CELL} style={{ background: 'rgba(16,185,129,0.14)', border: '1px solid #10b981' }}>
+              {player.floorShield !== 'ready' ? <AzulejoTile color={player.floorShield} size="xs" /> : <Empty />}
+            </div>
+          </div>
+        )}
         {board.floorPenalties.map((penalty, i) => {
           const landing = i >= player.floor.length;
           const item = landing ? floorAdds[i - player.floor.length] : player.floor[i];
@@ -169,17 +208,29 @@ function describeOutcome(state: GameState, playerIndex: number, move: DraftMove,
 
 function describeStep({ before, action, after }: ReplayStep, locale: 'en' | 'pt-BR'): string {
   const pt = locale === 'pt-BR';
-  if (action.kind === 'draft') {
+  if (action.kind === 'draft' || action.kind === 'split') {
     const entry = after.log.find((e) => e.kind === 'draft');
     return (pt ? entry?.textPt : entry?.textEn) ?? '';
+  }
+  if (action.kind === 'double') {
+    const pending = before.pendingDoubleChoice!;
+    const { name } = before.players[pending.playerIndex];
+    if (action.row === null) {
+      return pt ? `${name} guardou seu marcador ×2 para depois.` : `${name} saved their ×2 marker for later.`;
+    }
+    const opt = pending.options.find((o) => o.row === action.row);
+    return pt
+      ? `${name} usou o marcador ×2 na Linha ${action.row + 1}${opt ? ` (+${opt.doubledPoints} pts)` : ''}.`
+      : `${name} claimed a ×2 marker on Row ${action.row + 1}${opt ? ` (+${opt.doubledPoints} pts)` : ''}.`;
   }
   if (action.kind === 'wall') {
     const choice = before.pendingWallChoice!;
     const { name } = before.players[choice.playerIndex];
     const tile = TILE_LABELS[locale][choice.color];
+    const x2 = action.useDouble ? ' [×2]' : '';
     return pt
-      ? `${name} colocou ${tile} na Linha ${choice.row + 1}, Coluna ${action.col + 1}.`
-      : `${name} placed ${tile} at Row ${choice.row + 1}, Column ${action.col + 1}.`;
+      ? `${name} colocou ${tile} na Linha ${choice.row + 1}, Coluna ${action.col + 1}${x2}.`
+      : `${name} placed ${tile} at Row ${choice.row + 1}, Column ${action.col + 1}${x2}.`;
   }
   if (after.phase === 'game_over') return pt ? 'Fim da partida, com os bônus finais.' : 'End of the match, with final bonuses.';
   const gains = before.lastRoundRecap!.summaries.map((s) => {

@@ -95,7 +95,11 @@ export const RoundRecapModal: React.FC<RoundRecapModalProps> = ({ state, canCont
                       <span>
                         {pt ? `L${pl.row + 1}` : `R${pl.row + 1}`}:{' '}
                         <strong className="text-emerald-400">+{pl.points}</strong>
-                        {pl.doubled && <span className="ml-1 font-bold text-amber-400">×2</span>}
+                        {pl.doubled && (
+                          <span className="ml-1 font-bold text-amber-400">
+                            {pl.doubleMarkerColor ? '⚡×2' : '×2'}
+                          </span>
+                        )}
                         {pl.horizontalRun > 1 && pl.verticalRun > 1 && (
                           <span className="ml-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
                             ({pl.horizontalRun}↔ + {pl.verticalRun}↕)
@@ -104,6 +108,15 @@ export const RoundRecapModal: React.FC<RoundRecapModalProps> = ({ state, canCont
                       </span>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {sum.floorShieldItem && (
+                <div className="mt-2 flex items-center gap-2 text-xs text-emerald-400">
+                  <span>
+                    🛡 {pt ? 'Escudo do Chão (0 pts):' : 'Floor Shield (0 pts):'}
+                  </span>
+                  <AzulejoTile color={sum.floorShieldItem} size="xs" />
                 </div>
               )}
 

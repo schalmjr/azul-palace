@@ -1,11 +1,20 @@
-import type { DraftMove, GameState } from '../types/game';
+import type { DraftMove, GameState, RoundPlayerSummary, Tile } from '../types/game';
 import { getCoachSuggestion } from './ai';
-import { applyDraftMove, applyWallColumnChoice, continueFromRoundRecap } from './gameReducer';
+import {
+  applyDoubleChoice,
+  applyDraftMove,
+  applyFactorySplit,
+  applyWallColumnChoice,
+  continueFromRoundRecap,
+} from './gameReducer';
+import { getDistinctTiles } from './rules';
 import { rankMoves, type SearchLimits } from './search';
 
 export type ReplayAction =
   | { kind: 'draft'; move: DraftMove }
-  | { kind: 'wall'; col: number }
+  | { kind: 'split'; assignment: Partial<Record<Tile, 'left' | 'right'>> }
+  | { kind: 'double'; row: number | null }
+  | { kind: 'wall'; col: number; useDouble?: boolean }
   | { kind: 'continue' };
 
 /** A match as its first board plus every action since. The engine is deterministic, so that rebuilds every board. */
@@ -48,12 +57,48 @@ export function startReplayLog(start: GameState): ReplayLog {
   return { start, actions: [], engine: 2 };
 }
 
+function getSummariesFromState(state: GameState): RoundPlayerSummary[] | undefined {
+  return (
+    state.lastRoundRecap?.summaries ??
+    state.pendingWallChoice?.partialSummaries ??
+    state.pendingDoubleChoice?.partialSummaries
+  );
+}
+
 function actionBetween(prev: GameState, next: GameState): ReplayAction | null {
   switch (prev.phase) {
     case 'drafting': {
       const last = next.lastAction;
       if (!last || last.id === prev.lastAction?.id) return null;
-      return { kind: 'draft', move: { source: last.source, color: last.color, target: last.target } };
+      return {
+        kind: 'draft',
+        move: {
+          source: last.source,
+          color: last.color,
+          ...(last.withJokers && { withJokers: true }),
+          target: last.target,
+        },
+      };
+    }
+    case 'factory_split': {
+      const pending = prev.pendingFactorySplit;
+      if (!pending || next.actionCounter === prev.actionCounter) return null;
+      const assignment: Partial<Record<Tile, 'left' | 'right'>> = {};
+      for (const tile of getDistinctTiles(pending.remaining)) {
+        const beforeLeft = prev.factories[pending.leftIndex].filter((t) => t === tile).length;
+        const afterLeft = next.factories[pending.leftIndex].filter((t) => t === tile).length;
+        assignment[tile] = afterLeft > beforeLeft ? 'left' : 'right';
+      }
+      return { kind: 'split', assignment };
+    }
+    case 'double_choice': {
+      const pending = prev.pendingDoubleChoice;
+      if (!pending || next.actionCounter === prev.actionCounter) return null;
+      const summaries = getSummariesFromState(next);
+      const summary = summaries?.[pending.playerIndex];
+      const optionRows = new Set(pending.options.map((o) => o.row));
+      const doubled = summary?.placements.find((pl) => pl.doubleMarkerColor && optionRows.has(pl.row));
+      return { kind: 'double', row: doubled ? doubled.row : null };
     }
     case 'wall_choice': {
       const choice = prev.pendingWallChoice;
@@ -61,7 +106,13 @@ function actionBetween(prev: GameState, next: GameState): ReplayAction | null {
       const before = prev.players[choice.playerIndex].wall[choice.row];
       const after = next.players[choice.playerIndex].wall[choice.row];
       const col = after.findIndex((tile, c) => tile !== null && before[c] === null);
-      return col >= 0 ? { kind: 'wall', col } : null;
+      if (col < 0) return null;
+      const summaries = getSummariesFromState(next);
+      const placement = summaries?.[choice.playerIndex]?.placements.find(
+        (pl) => pl.row === choice.row && pl.col === col
+      );
+      const useDouble = Boolean(placement?.doubleMarkerColor);
+      return useDouble ? { kind: 'wall', col, useDouble: true } : { kind: 'wall', col };
     }
     case 'round_recap':
       return next.phase === 'round_recap' ? null : { kind: 'continue' };
@@ -105,8 +156,12 @@ function applyAction(state: GameState, action: ReplayAction): GameState {
   switch (action.kind) {
     case 'draft':
       return applyDraftMove(state, action.move);
+    case 'split':
+      return applyFactorySplit(state, action.assignment);
+    case 'double':
+      return applyDoubleChoice(state, action.row);
     case 'wall':
-      return applyWallColumnChoice(state, action.col);
+      return applyWallColumnChoice(state, action.col, Boolean(action.useDouble));
     case 'continue':
       return continueFromRoundRecap(state);
   }
@@ -138,9 +193,20 @@ const CLEAR_GAP = 2;
 const REVIEW_LIMITS: SearchLimits = { maxNodes: 12_000, maxMs: 120 };
 
 /** What a move does, ignoring which of several identical factories it takes from. */
-function moveKey(state: GameState, { source, color, target }: DraftMove): string {
-  const tiles = source.kind === 'factory' ? [...state.factories[source.index]].sort().join() : 'center';
-  return `${tiles}/${color}/${target.kind === 'line' ? target.row : 'floor'}`;
+function moveKey(state: GameState, { source, color, withJokers, target }: DraftMove): string {
+  let srcKey = 'center';
+  if (source.kind === 'factory') {
+    const tiles = [...state.factories[source.index]].sort().join();
+    const spec = state.factorySpecials?.[source.index];
+    const specTag =
+      spec?.kind === 'split'
+        ? `:split@${source.index}`
+        : spec?.kind === 'keep' || spec?.kind === 'floor_shield'
+          ? `:${spec.kind}`
+          : '';
+    srcKey = `${tiles}${specTag}`;
+  }
+  return `${srcKey}/${color}${withJokers ? '+j' : ''}/${target.kind === 'line' ? target.row : 'floor'}`;
 }
 
 /** Rate every draft the player made by looking ahead. Takes a second or more, so the app runs it in a worker. */

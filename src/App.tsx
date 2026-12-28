@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import type { DraftTarget, GameState, NewGameOptions } from './types/game';
+import type { DraftTarget, GameState, NewGameOptions, Tile } from './types/game';
+import { expansionsToKeys } from './engine/constants';
 import {
+  applyDoubleChoice,
   applyDraftMove,
+  applyFactorySplit,
   applyWallColumnChoice,
   continueFromRoundRecap,
   createNewGame,
@@ -10,7 +13,7 @@ import {
   dismissHandoff,
   toggleCoachHints,
 } from './engine/gameReducer';
-import { chooseAIWallCol, type CoachAdvice } from './engine/ai';
+import { chooseAIDoubleChoice, chooseAIFactorySplit, chooseAIWallCol, type CoachAdvice } from './engine/ai';
 import { thinkOfAdvice, thinkOfMove } from './engine/thinking';
 import { getDailySeed, getTodayKey, previousDayKey } from './engine/daily';
 import {
@@ -31,7 +34,7 @@ import { recordAction, replayLogFromStates, rewindReplayLog, startReplayLog, typ
 import { soundFx } from './engine/sound';
 import { applyTheme, loadTheme, type ThemeId } from './theme';
 import { usePreferences } from './preferences';
-import { toggleLocale, useLocale, WALL_LABELS } from './i18n';
+import { EXPANSION_LABELS, toggleLocale, useLocale, WALL_LABELS } from './i18n';
 import { useIsLandscapePhone, useIsPhone } from './phoneLayout';
 import { draftDuration, useMotionTiming } from './motion';
 import { useRoundPlayback } from './useRoundPlayback';
@@ -408,16 +411,44 @@ export const App: React.FC = () => {
       };
     }
 
+    if (state.phase === 'factory_split' && state.pendingFactorySplit) {
+      const timer = window.setTimeout(() => {
+        const split = chooseAIFactorySplit(state, state.pendingFactorySplit!);
+        const next = applyFactorySplit(state, split);
+        setLocalBundle((prev) =>
+          prev ? { state: next, history: prev.history, replay: recordAction(prev.replay, state, next) } : null
+        );
+        soundFx.playTilePlace(1);
+      }, delay);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (state.phase === 'double_choice' && state.pendingDoubleChoice) {
+      const timer = window.setTimeout(() => {
+        const pending = state.pendingDoubleChoice!;
+        const chosenRow = chooseAIDoubleChoice(state, pending.playerIndex, pending.options, false);
+        const next = applyDoubleChoice(state, chosenRow);
+        setLocalBundle((prev) =>
+          prev ? { state: next, history: prev.history, replay: recordAction(prev.replay, state, next) } : null
+        );
+        soundFx.playWallScore(3);
+      }, delay);
+      return () => window.clearTimeout(timer);
+    }
+
     if (state.phase === 'wall_choice' && state.pendingWallChoice) {
       const timer = window.setTimeout(() => {
         const pending = state.pendingWallChoice!;
+        const line = state.players[pending.playerIndex].patternLines[pending.row];
+        const isJoker = (line.jokerCount ?? 0) > 0 || pending.color === 'joker';
         const col = chooseAIWallCol(
           state,
           pending.playerIndex,
           pending.row,
           pending.color,
           pending.legalCols,
-          active.aiDifficulty ?? 'artisan'
+          active.aiDifficulty ?? 'artisan',
+          isJoker
         );
         const next = applyWallColumnChoice(state, col);
         setLocalBundle((prev) =>
@@ -586,11 +617,33 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleToggleWithJokers = () => {
+    if (!state || !selected || selected.color === 'joker') return;
+    const pool =
+      selected.source.kind === 'factory' ? state.factories[selected.source.index] ?? [] : state.center;
+    const jokersHere = pool.filter((t) => t === 'joker').length;
+    if (jokersHere === 0) return;
+    const regCount = pool.filter((t) => t === selected.color).length;
+    soundFx.playTileSelect();
+    if (selected.withJokers) {
+      setSelected({ source: selected.source, color: selected.color, count: regCount });
+    } else {
+      setSelected({
+        source: selected.source,
+        color: selected.color,
+        withJokers: true,
+        count: regCount + jokersHere,
+        jokerCount: jokersHere,
+      });
+    }
+  };
+
   const handlePlaceTarget = (target: DraftTarget) => {
     if (!state || !selected || !canInteractNow) return;
     const next = applyDraftMove(state, {
       source: selected.source,
       color: selected.color,
+      ...(selected.withJokers && { withJokers: true }),
       target,
     });
     if (next === state) return;
@@ -605,10 +658,27 @@ export const App: React.FC = () => {
     void commitNextState(next, true);
   };
 
-  const handleChooseWallCol = (col: number) => {
+  const handleApplyFactorySplit = (assignment: Partial<Record<Tile, 'left' | 'right'>>) => {
     if (!state || !canInteractNow) return;
-    const next = applyWallColumnChoice(state, col);
-    soundFx.playWallScore(3);
+    const next = applyFactorySplit(state, assignment);
+    if (next === state) return;
+    soundFx.playTilePlace(2);
+    void commitNextState(next, true);
+  };
+
+  const handleApplyDoubleChoice = (row: number | null) => {
+    if (!state || !canInteractNow) return;
+    const next = applyDoubleChoice(state, row);
+    if (next === state) return;
+    soundFx.playWallScore(row !== null ? 5 : 2);
+    void commitNextState(next, true);
+  };
+
+  const handleChooseWallCol = (col: number, useDouble = false) => {
+    if (!state || !canInteractNow) return;
+    const next = applyWallColumnChoice(state, col, useDouble);
+    if (next === state) return;
+    soundFx.playWallScore(useDouble ? 5 : 3);
     void commitNextState(next, true);
   };
 
@@ -840,6 +910,16 @@ export const App: React.FC = () => {
                         {WALL_LABELS[pt ? 'pt-BR' : 'en'][state.variant].short}
                       </span>
                     )}
+                    {expansionsToKeys(state.expansions).map((key) => (
+                      <span
+                        key={key}
+                        title={EXPANSION_LABELS[locale][key].name}
+                        className="text-[10px] font-bold px-1.5 py-0.5 rounded"
+                        style={{ background: 'rgba(234, 179, 8, 0.16)', color: 'var(--accent-primary)' }}
+                      >
+                        {isPhone ? EXPANSION_LABELS[locale][key].icon : `${EXPANSION_LABELS[locale][key].icon} ${EXPANSION_LABELS[locale][key].short}`}
+                      </span>
+                    ))}
                     {isOnlineGame && activeRoom && (
                       <button
                         type="button"
@@ -1042,13 +1122,19 @@ export const App: React.FC = () => {
                   <FactoryArea
                     state={shown}
                     interactive={canInteractNow && state.phase === 'drafting'}
+                    interactiveSplit={canInteractNow && state.phase === 'factory_split'}
                     selected={selected}
                     coachHighlight={
                       showCoachMove && coachAdvice
-                        ? { source: coachAdvice.move.source, color: coachAdvice.move.color }
+                        ? {
+                            source: coachAdvice.move.source,
+                            color: coachAdvice.move.color,
+                            withJokers: coachAdvice.move.withJokers,
+                          }
                         : null
                     }
                     onSelect={handleSelectTile}
+                    onApplySplit={handleApplyFactorySplit}
                     compact={isPhone}
                   />
 
@@ -1129,6 +1215,7 @@ export const App: React.FC = () => {
                             }
                           : null
                       }
+                      onToggleWithJokers={handleToggleWithJokers}
                       onCancelSelection={() => setSelected(null)}
                       onViewActive={() => setViewingIndex(state.activePlayerIndex)}
                     />
@@ -1138,12 +1225,20 @@ export const App: React.FC = () => {
                     state={shown}
                     player={shown.players[viewingIndex] ?? shown.players[0]}
                     playerIndex={viewingIndex}
-                    isActiveTurn={viewingIndex === state.activePlayerIndex && state.phase === 'drafting'}
+                    isActiveTurn={
+                      viewingIndex === state.activePlayerIndex &&
+                      (state.phase === 'drafting' ||
+                        state.phase === 'factory_split' ||
+                        state.phase === 'double_choice' ||
+                        state.phase === 'wall_choice')
+                    }
                     interactive={canInteractNow && viewingIndex === state.activePlayerIndex && state.phase === 'drafting'}
+                    canChooseWall={canInteractNow}
                     selected={selected}
                     coachTarget={showCoachMove && coachAdvice ? coachAdvice.move.target : null}
                     onPlaceTarget={handlePlaceTarget}
                     onChooseWallCol={handleChooseWallCol}
+                    onChooseDouble={handleApplyDoubleChoice}
                     compact={isPhone}
                     showCorner={wantsOpponent && shown.players.length === 2}
                   />

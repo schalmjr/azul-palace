@@ -1,6 +1,56 @@
-import type { PlayerCount, TileColor } from '../types/game';
+import type { ExpansionKey, GameExpansions, PlayerCount, SpecialFactory, Tile, TileColor } from '../types/game';
 
 export const TILE_COLORS: readonly TileColor[] = ['blue', 'yellow', 'red', 'black', 'teal'] as const;
+export const ALL_TILES: readonly Tile[] = ['blue', 'yellow', 'red', 'black', 'teal', 'joker'] as const;
+
+export const EXPANSION_KEYS: readonly ExpansionKey[] = [
+  'joker_tiles',
+  'special_factories',
+  'double_markers',
+] as const;
+
+/**
+ * The 9 official Master Chocolatier Special Factory backs:
+ * 1× +1 Tile, 5× Color Magnet (one per tile color), 1× Keep Leftovers, 1× Split to Neighbors, 1× 0-Penalty Floor Shield.
+ */
+export const SPECIAL_FACTORY_DECK: readonly SpecialFactory[] = [
+  { kind: 'extra_tile' },
+  { kind: 'magnet', color: 'blue' },
+  { kind: 'magnet', color: 'yellow' },
+  { kind: 'magnet', color: 'red' },
+  { kind: 'magnet', color: 'black' },
+  { kind: 'magnet', color: 'teal' },
+  { kind: 'keep' },
+  { kind: 'split' },
+  { kind: 'floor_shield' },
+] as const;
+
+/** Normalize expansion flags; returns undefined when none are active so classic states stay unchanged. */
+export function normalizeExpansions(exp?: GameExpansions): GameExpansions | undefined {
+  if (!exp) return undefined;
+  const out: GameExpansions = {};
+  if (exp.jokerTiles) out.jokerTiles = true;
+  if (exp.specialFactories) out.specialFactories = true;
+  if (exp.doubleScoreMarkers) out.doubleScoreMarkers = true;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export function expansionsToKeys(exp?: GameExpansions): ExpansionKey[] {
+  const keys: ExpansionKey[] = [];
+  if (exp?.jokerTiles) keys.push('joker_tiles');
+  if (exp?.specialFactories) keys.push('special_factories');
+  if (exp?.doubleScoreMarkers) keys.push('double_markers');
+  return keys;
+}
+
+export function keysToExpansions(keys?: readonly ExpansionKey[]): GameExpansions | undefined {
+  if (!keys || keys.length === 0) return undefined;
+  return normalizeExpansions({
+    jokerTiles: keys.includes('joker_tiles'),
+    specialFactories: keys.includes('special_factories'),
+    doubleScoreMarkers: keys.includes('double_markers'),
+  });
+}
 
 export const WALL_SIZE = 5;
 export const TILES_PER_COLOR = 20;
@@ -63,13 +113,22 @@ export function hashStringToSeed(input: string): number {
   return (h >>> 0) || 1;
 }
 
-/** Full 100-tile bag (20 of each of the 5 colors). */
-export function createFullBag(): TileColor[] {
-  const bag: TileColor[] = [];
+/**
+ * Full 100-tile bag.
+ * With Joker Tiles enabled: 5 jokers (19 of each color) for 2 players, or 10 jokers (18 of each color) for 3-4 players.
+ */
+export function createFullBag(playerCount: PlayerCount = 2, jokerTiles = false): Tile[] {
+  const removedPerColor = jokerTiles ? (playerCount === 2 ? 1 : 2) : 0;
+  const perColor = TILES_PER_COLOR - removedPerColor;
+  const bag: Tile[] = [];
   for (const color of TILE_COLORS) {
-    for (let i = 0; i < TILES_PER_COLOR; i++) {
+    for (let i = 0; i < perColor; i++) {
       bag.push(color);
     }
+  }
+  const jokers = removedPerColor * TILE_COLORS.length;
+  for (let i = 0; i < jokers; i++) {
+    bag.push('joker');
   }
   return bag;
 }

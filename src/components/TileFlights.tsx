@@ -1,8 +1,8 @@
 import React from 'react';
-import type { FloorItem, GameState, TileColor } from '../types/game';
+import type { FloorItem, GameState } from '../types/game';
 import type { PlaybackFrame } from '../engine/roundPlayback';
 import type { MotionTiming } from '../motion';
-import { TILE_COLORS } from '../engine/constants';
+import { ALL_TILES } from '../engine/constants';
 import { AzulejoTile } from './AzulejoTile';
 
 /**
@@ -88,10 +88,19 @@ export class TileFlights extends React.Component<TileFlightsProps> {
 
     if (action.source.kind === 'center') {
       const from = rectOf(spots.center(action.color));
+      const jokerFrom = action.withJokers ? rectOf(spots.center('joker')) : null;
       const marker = action.tookFirstMarker ? rectOf(spots.center('first')) : null;
+      const jokersTaken = action.withJokers
+        ? prev.state.center.filter((t) => t === 'joker').length
+        : 0;
+      const regTaken = action.count - jokersTaken;
+      const drafted: Departure[] = [
+        ...(jokerFrom ? Array.from({ length: jokersTaken }, () => ({ color: 'joker' as FloorItem, from: jokerFrom })) : []),
+        ...(from ? Array.from({ length: regTaken }, () => ({ color: action.color, from })) : []),
+      ];
       return {
         ...empty,
-        drafted: from ? Array.from({ length: action.count }, () => ({ color: action.color, from })) : [],
+        drafted,
         marker: marker && { color: 'first', from: marker },
       };
     }
@@ -101,10 +110,12 @@ export class TileFlights extends React.Component<TileFlightsProps> {
       const from = rectOf(spots.factoryTile(factory, i));
       return from ? [{ color, from }] : [];
     });
+    const isTaken = (color: FloorItem) =>
+      color === action.color || (Boolean(action.withJokers) && color === 'joker');
     return {
       ...empty,
-      drafted: leaving.filter((t) => t.color === action.color),
-      spilled: leaving.filter((t) => t.color !== action.color),
+      drafted: leaving.filter((t) => isTaken(t.color)),
+      spilled: action.spilledToCenter.length > 0 ? leaving.filter((t) => !isTaken(t.color)) : [],
     };
   }
 
@@ -277,7 +288,7 @@ export class TileFlights extends React.Component<TileFlightsProps> {
   }
 
   render(): React.ReactNode {
-    const colors: (TileColor | 'first')[] = [...TILE_COLORS, 'first'];
+    const colors: FloorItem[] = [...ALL_TILES, 'first'];
     return (
       <div aria-hidden="true" data-flights>
         <div ref={this.templates} hidden>

@@ -118,6 +118,48 @@ export const AzulejoTile: React.FC<AzulejoTileProps> = ({
     );
   }
 
+  if (color === 'joker') {
+    return (
+      <span
+        aria-label={ghost ? `${label} (${locale === 'pt-BR' ? 'guia' : 'guide'})` : label}
+        title={label}
+        className={`relative inline-flex items-center justify-center shrink-0 select-none overflow-hidden transition-transform duration-150 ${SIZE_CLASSES[size]} ${ringClass} ${popClass} ${
+          ghost ? 'opacity-35 saturate-75' : dimmed ? 'opacity-40 scale-95' : 'opacity-100'
+        } ${className}`}
+        style={{
+          background: 'linear-gradient(135deg, #fffdf7 0%, #f3e8ff 34%, #fef3c7 66%, #dbeafe 100%)',
+          boxShadow: ghost
+            ? 'inset 0 0 0 1px rgba(251,191,36,0.45)'
+            : 'inset 0 1.5px 2px rgba(255,255,255,0.95), inset 0 -2px 3px rgba(180,83,9,0.32), 0 2px 7px rgba(234,179,8,0.35)',
+          border: `1.5px solid ${ghost ? 'rgba(251,191,36,0.45)' : '#f59e0b'}`,
+        }}
+      >
+        <svg viewBox="0 0 40 40" className="w-full h-full" aria-hidden="true">
+          {!ghost && <path d="M0 0 L40 0 L0 26 Z" fill="#ffffff" opacity="0.32" />}
+          <rect x="3" y="3" width="34" height="34" rx="4" fill="none" stroke="#d97706" strokeWidth="1.1" opacity="0.55" />
+          {/* Four corner color pips symbolizing all Azul colors */}
+          <circle cx="8" cy="8" r="2.1" fill="#1d4ed8" />
+          <circle cx="32" cy="8" r="2.1" fill="#dc2626" />
+          <circle cx="8" cy="32" r="2.1" fill="#0891b2" />
+          <circle cx="32" cy="32" r="2.1" fill="#1e293b" />
+          {/* Royal golden 8-point starburst */}
+          <g transform="translate(20 20)">
+            <polygon
+              points="0,-13 2.9,-3.3 13,0 2.9,3.3 0,13 -2.9,3.3 -13,0 -2.9,-3.3"
+              fill="#d97706"
+            />
+            <polygon
+              points="0,-9.5 2.2,-2.4 9.5,0 2.2,2.4 0,9.5 -2.2,2.4 -9.5,0 -2.2,-2.4"
+              transform="rotate(45)"
+              fill="#facc15"
+            />
+            <circle r="3.4" fill="#fffbeb" stroke="#b45309" strokeWidth="1.1" />
+          </g>
+        </svg>
+      </span>
+    );
+  }
+
   const p = PALETTE[color];
 
   return (

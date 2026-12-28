@@ -13,10 +13,16 @@ const client = vi.hoisted(() => ({
 }));
 vi.mock('../src/firebase/client', () => client);
 
-import { chooseAIMove, chooseAIWallCol } from '../src/engine/ai';
+import { chooseAIDoubleChoice, chooseAIFactorySplit, chooseAIMove, chooseAIWallCol } from '../src/engine/ai';
 import { createTableAuditor } from '../src/firebase/audit';
-import { applyDraftMove, applyWallColumnChoice, continueFromRoundRecap } from '../src/engine/gameReducer';
-import type { GameState, WallVariant } from '../src/types/game';
+import {
+  applyDoubleChoice,
+  applyDraftMove,
+  applyFactorySplit,
+  applyWallColumnChoice,
+  continueFromRoundRecap,
+} from '../src/engine/gameReducer';
+import type { ExpansionKey, GameState, WallVariant } from '../src/types/game';
 import {
   canStandInForTurn,
   createOnlineRoom,
@@ -51,9 +57,9 @@ const read = async (code: string, uid = 'admin') => (await getDoc(doc(dbFor(uid)
 const ageBy = (code: string, ms: number) =>
   updateDoc(doc(dbFor('admin'), 'rooms', code), { serverUpdatedAt: Timestamp.fromMillis(Date.now() - ms) });
 
-async function startTable(variant: WallVariant = 'standard'): Promise<string> {
+async function startTable(variant: WallVariant = 'standard', expansions?: readonly ExpansionKey[]): Promise<string> {
   as('alice');
-  const { code } = await createOnlineRoom('Alice', variant);
+  const { code } = await createOnlineRoom('Alice', variant, expansions);
   as('bob');
   await joinOnlineRoom(code, 'Bob');
   as('alice');
@@ -64,7 +70,9 @@ async function startTable(variant: WallVariant = 'standard'): Promise<string> {
 /** Tile like the app's AI does: always taking the first legal column can block every row, so the match never ends. */
 function chooseWallCol(s: GameState): number {
   const { playerIndex, row, color, legalCols } = s.pendingWallChoice!;
-  return chooseAIWallCol(s, playerIndex, row, color, legalCols, 'master');
+  const line = s.players[playerIndex].patternLines[row];
+  const isJoker = (line.jokerCount ?? 0) > 0 || color === 'joker';
+  return chooseAIWallCol(s, playerIndex, row, color, legalCols, 'master', isJoker);
 }
 
 async function playMove(code: string, room: OnlineRoom) {
@@ -72,9 +80,13 @@ async function playMove(code: string, room: OnlineRoom) {
   const next =
     s.phase === 'drafting'
       ? applyDraftMove(s, chooseAIMove(s, 'master')!)
-      : s.phase === 'wall_choice'
-        ? applyWallColumnChoice(s, chooseWallCol(s))
-        : continueFromRoundRecap(s);
+      : s.phase === 'factory_split'
+        ? applyFactorySplit(s, chooseAIFactorySplit(s, s.pendingFactorySplit!))
+        : s.phase === 'double_choice'
+          ? applyDoubleChoice(s, chooseAIDoubleChoice(s, s.pendingDoubleChoice!.playerIndex, s.pendingDoubleChoice!.options, false))
+          : s.phase === 'wall_choice'
+            ? applyWallColumnChoice(s, chooseWallCol(s))
+            : continueFromRoundRecap(s);
   await pushOnlineMove(code, room.moves, next);
 }
 
@@ -102,6 +114,23 @@ describe('online tables under firestore.rules', { timeout: 60_000 }, () => {
     const done = await read(code);
     expect(done.status).toBe('over');
     expect(parseRoomState(done)!.phase).toBe('game_over');
+    expect(await createTableAuditor()(done)).toEqual([]);
+  });
+
+  it('plays a full verified online match with all three official expansions enabled', async () => {
+    const code = await startTable('standard', ['joker_tiles', 'special_factories', 'double_markers']);
+    const initial = parseRoomState(await read(code))!;
+    expect(initial.expansions).toEqual({
+      jokerTiles: true,
+      specialFactories: true,
+      doubleScoreMarkers: true,
+    });
+    const { other } = await playToEnd(code);
+    expect(isProposedEndVerified(await read(code))).toBe(true);
+    as(other);
+    await resolveOnlineMatchEnd(code, true);
+    const done = await read(code);
+    expect(done.status).toBe('over');
     expect(await createTableAuditor()(done)).toEqual([]);
   });
 
@@ -181,9 +210,9 @@ describe('online tables under firestore.rules', { timeout: 60_000 }, () => {
     expect(await createTableAuditor()(await read(second))).toEqual([]);
   });
 
-  it('does not let the host swap the board after others have joined', async () => {
+  it('does not let the host swap the board or expansions after others have joined', async () => {
     as('alice');
-    const { code } = await createOnlineRoom('Alice', 'standard');
+    const { code } = await createOnlineRoom('Alice', 'standard', ['joker_tiles']);
     as('bob');
     await joinOnlineRoom(code, 'Bob');
     const start = (extra: object) => {
@@ -195,6 +224,7 @@ describe('online tables under firestore.rules', { timeout: 60_000 }, () => {
       return batch.commit();
     };
     await expect(start({ variant: 'crystal_bonus' })).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(start({ expansions: ['joker_tiles', 'double_markers'] })).rejects.toMatchObject({ code: 'permission-denied' });
     await start({});
     expect((await read(code)).status).toBe('playing');
   });

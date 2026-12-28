@@ -11,7 +11,8 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import type { GameState, PlayerCount, WallVariant } from '../types/game';
+import type { ExpansionKey, GameState, PlayerCount, WallVariant } from '../types/game';
+import { EXPANSION_KEYS, keysToExpansions } from '../engine/constants';
 import { createNewGame } from '../engine/gameReducer';
 import { isValidGameState } from '../engine/storage';
 import { isLegalTransition } from '../engine/verify';
@@ -22,6 +23,8 @@ export interface OnlineRoom {
   status: 'lobby' | 'playing' | 'pending_over' | 'over';
   hostId: string;
   variant: WallVariant;
+  /** Optional official expansion keys enabled for this table (omitted when none). */
+  expansions?: ExpansionKey[];
   owners: string[];
   names: string[];
   seats: string[];
@@ -142,11 +145,18 @@ export function isProposedEndVerified(room: OnlineRoom): boolean {
   }
 }
 
-export async function createOnlineRoom(displayName: string, variant: WallVariant): Promise<OnlineRoom> {
+export async function createOnlineRoom(
+  displayName: string,
+  variant: WallVariant,
+  expansions?: readonly ExpansionKey[]
+): Promise<OnlineRoom> {
   const user = auth.currentUser;
   if (!user) throw new Error('Must be signed in to open an online table.');
 
   const name = cleanPlayerName(displayName);
+  const cleanExpansions = expansions
+    ? EXPANSION_KEYS.filter((k) => expansions.includes(k))
+    : [];
 
   for (let attempt = 0; attempt < 6; attempt++) {
     const code = generateRoomCode();
@@ -165,6 +175,7 @@ export async function createOnlineRoom(displayName: string, variant: WallVariant
         status: 'lobby',
         hostId: user.uid,
         variant,
+        ...(cleanExpansions.length > 0 && { expansions: cleanExpansions }),
         owners: [user.uid],
         names: [name],
         seats: [user.uid],
@@ -250,9 +261,11 @@ export async function startOnlineRoom(code: string): Promise<void> {
       if (room.status !== 'lobby') return;
       if (room.owners.length < 2) throw new Error('NEED_2_PLAYERS');
 
+      const expansions = keysToExpansions(room.expansions);
       const state = createNewGame({
         mode: 'online',
         variant: room.variant,
+        ...(expansions && { expansions }),
         playerCount: room.owners.length as PlayerCount,
         playerNames: room.names,
         coachEnabled: false,

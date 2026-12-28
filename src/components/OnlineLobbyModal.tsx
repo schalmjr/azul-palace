@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { User } from 'firebase/auth';
-import type { WallVariant } from '../types/game';
+import type { ExpansionKey, WallVariant } from '../types/game';
 import {
   createOnlineRoom,
   formatRoomCode,
@@ -11,7 +11,8 @@ import {
 } from '../firebase/rooms';
 import { getStandaloneUrl, isEmbeddedFrame } from '../firebase/client';
 import { WALL_VARIANTS } from '../engine/boards';
-import { useLocale, WALL_LABELS } from '../i18n';
+import { EXPANSION_KEYS } from '../engine/constants';
+import { EXPANSION_LABELS, useLocale, WALL_LABELS } from '../i18n';
 import { ModalDialog } from './ModalDialog';
 
 interface OnlineLobbyModalProps {
@@ -39,12 +40,20 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
   onSelectRoom,
   onNotify,
 }) => {
-  const pt = useLocale() === 'pt-BR';
+  const locale = useLocale();
+  const pt = locale === 'pt-BR';
   const [displayName, setDisplayName] = useState(() => user?.displayName?.split(' ')[0] || '');
   const [joinCode, setJoinCode] = useState(initialInviteCode);
   const [variant, setVariant] = useState<WallVariant>('standard');
+  const [selectedExpansions, setSelectedExpansions] = useState<ExpansionKey[]>([]);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const toggleExpansion = (key: ExpansionKey) => {
+    setSelectedExpansions((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
 
   const effectiveName = displayName.trim() || user?.displayName?.split(' ')[0] || (pt ? 'Artesão' : 'Artisan');
 
@@ -52,7 +61,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
     setErrorMsg('');
     setBusy(true);
     try {
-      const room = await createOnlineRoom(effectiveName, variant);
+      const room = await createOnlineRoom(effectiveName, variant, selectedExpansions);
       onSelectRoom(room.code);
       onNotify(pt ? `Mesa ${formatRoomCode(room.code)} criada!` : `Table ${formatRoomCode(room.code)} opened!`);
     } catch (err) {
@@ -182,8 +191,17 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
                   <div className="text-2xl font-mono font-bold tracking-widest mt-0.5">
                     {formatRoomCode(activeRoom.code)}
                   </div>
-                  <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {WALL_LABELS[pt ? 'pt-BR' : 'en'][activeRoom.variant].name}
+                  <div className="flex items-center gap-1.5 flex-wrap text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                    <span>{WALL_LABELS[locale][activeRoom.variant].name}</span>
+                    {activeRoom.expansions?.map((key) => (
+                      <span
+                        key={key}
+                        className="text-[10px] font-bold px-1.5 py-0.5 rounded-full"
+                        style={{ background: 'rgba(234, 179, 8, 0.18)', color: 'var(--accent-primary)' }}
+                      >
+                        {EXPANSION_LABELS[locale][key].icon} {EXPANSION_LABELS[locale][key].short}
+                      </span>
+                    ))}
                   </div>
                 </div>
                 <button
@@ -273,10 +291,33 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
               >
                 {WALL_VARIANTS.map((v) => (
                   <option key={v} value={v}>
-                    {WALL_LABELS[pt ? 'pt-BR' : 'en'][v].name}
+                    {WALL_LABELS[locale][v].name}
                   </option>
                 ))}
               </select>
+              <div className="space-y-1">
+                {EXPANSION_KEYS.map((key) => {
+                  const checked = selectedExpansions.includes(key);
+                  const meta = EXPANSION_LABELS[locale][key];
+                  return (
+                    <label
+                      key={key}
+                      className="flex items-center gap-2 text-xs cursor-pointer select-none min-h-6"
+                      style={{ color: checked ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleExpansion(key)}
+                        className="w-3.5 h-3.5 accent-amber-500"
+                      />
+                      <span>
+                        {meta.icon} {meta.name}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
               <button
                 type="button"
                 disabled={busy}

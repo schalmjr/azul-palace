@@ -25,6 +25,7 @@ const TILE_HEX: Record<string, string> = {
   red: '#dc2626',
   black: '#334155',
   teal: '#0891b2',
+  joker: '#fef3c7',
 };
 
 /** Render a downloadable high-DPI PNG masterpiece summary card for the completed match. */
@@ -79,9 +80,16 @@ function downloadMasterpieceCard(state: GameState, pt: boolean): void {
       ctx.fillStyle = tile ? TILE_HEX[tile] : 'rgba(148,163,184,0.12)';
       ctx.fillRect(x, y, cell, cell);
       if (tile) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+        ctx.strokeStyle = tile === 'joker' ? '#d97706' : 'rgba(255,255,255,0.5)';
         ctx.lineWidth = 2;
         ctx.strokeRect(x + 3, y + 3, cell - 6, cell - 6);
+        if (tile === 'joker') {
+          ctx.fillStyle = '#d97706';
+          ctx.font = 'bold 26px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('★', x + cell / 2, y + cell / 2 + 9);
+          ctx.textAlign = 'left';
+        }
       }
     }
   }

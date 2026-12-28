@@ -1,4 +1,4 @@
-import type { FloorItem, GameState, PlayerState, TileColor, WallTileScoring } from '../types/game';
+import type { FloorItem, GameState, PlayerState, Tile, WallTileScoring } from '../types/game';
 import { MAX_FLOOR_SLOTS } from './constants';
 import { placeDraft } from './gameReducer';
 import { isFinalRecap } from './rules';
@@ -12,7 +12,7 @@ export interface PlaybackFrame {
 }
 
 /** What happens to a full line: a tile is placed, or the whole line falls because no wall space takes its color. */
-type LineResult = { row: number; color: TileColor; placement: WallTileScoring | null };
+type LineResult = { row: number; color: Tile; jokerCount?: number; placement: WallTileScoring | null };
 
 /**
  * The reducer resolves a whole wall-tiling phase in one step. This rebuilds the moments in between
@@ -20,7 +20,7 @@ type LineResult = { row: number; color: TileColor; placement: WallTileScoring | 
  * resolves in the same frame, then every second line, and Floor penalties come last.
  *
  * `prev` is the state shown before the recap: tiles already on its walls (columns the players
- * chose on the Gray Wall) are not played again.
+ * chose on the Wall) are not played again.
  */
 export function buildRoundFrames(recapState: GameState, prev: GameState): PlaybackFrame[] {
   const recap = recapState.lastRoundRecap;
@@ -32,10 +32,24 @@ export function buildRoundFrames(recapState: GameState, prev: GameState): Playba
   const drafted = beforeTiling(recapState, prev);
   const results = recap.summaries.map((s, idx): LineResult[] => {
     const pending = s.placements.filter((pl) => !isShown(pl));
-    if (!drafted) return pending.map((placement) => ({ row: placement.row, color: placement.color, placement }));
+    if (!drafted) {
+      return pending.map((placement) => ({
+        row: placement.row,
+        color: placement.color,
+        ...(placement.color === 'joker' && { jokerCount: 1 }),
+        placement,
+      }));
+    }
     return drafted[idx].patternLines.flatMap((line, row) =>
       line.color && line.count === line.capacity
-        ? [{ row, color: line.color, placement: pending.find((pl) => pl.row === row) ?? null }]
+        ? [
+            {
+              row,
+              color: line.color,
+              ...(line.jokerCount && { jokerCount: line.jokerCount }),
+              placement: pending.find((pl) => pl.row === row) ?? null,
+            },
+          ]
         : []
     );
   });
@@ -46,20 +60,52 @@ export function buildRoundFrames(recapState: GameState, prev: GameState): Playba
       const wall = player.wall.map((row) => [...row]);
       const patternLines = player.patternLines.map((line) => ({ ...line }));
       let score = summary.startScore + summary.tilePoints;
-      for (const { row, color, placement } of results[idx].slice(linesDone)) {
-        patternLines[row] = { ...patternLines[row], color, count: patternLines[row].capacity };
+      for (const { row, color, jokerCount, placement } of results[idx].slice(linesDone)) {
+        patternLines[row] = {
+          ...patternLines[row],
+          color,
+          count: patternLines[row].capacity,
+          ...(jokerCount && { jokerCount }),
+        };
         if (!placement) continue;
         wall[row][placement.col] = null;
         score -= placement.points;
       }
       let floor: FloorItem[] = [...summary.floorItems];
+      let floorShield = summary.floorShieldItem ?? drafted?.[idx]?.floorShield;
       if (drafted) {
-        const fallen = results[idx]
+        const fallen: Tile[] = results[idx]
           .slice(0, linesDone)
-          .flatMap(({ row, color, placement }) => (placement ? [] : Array<TileColor>(row + 1).fill(color)));
-        floor = [...drafted[idx].floor, ...fallen].slice(0, MAX_FLOOR_SLOTS);
+          .flatMap(({ row, color, jokerCount, placement }) => {
+            if (placement) return [];
+            const jokers = jokerCount ?? (color === 'joker' ? row + 1 : 0);
+            const regulars = row + 1 - jokers;
+            const out: Tile[] = [];
+            if (color !== 'joker') {
+              for (let i = 0; i < regulars; i++) out.push(color);
+            }
+            for (let i = 0; i < jokers; i++) out.push('joker');
+            return out;
+          });
+        floor = [...drafted[idx].floor];
+        floorShield = drafted[idx].floorShield;
+        for (const tile of fallen) {
+          if (floorShield === 'ready') {
+            floorShield = tile;
+          } else if (floor.length < MAX_FLOOR_SLOTS) {
+            floor.push(tile);
+          }
+        }
       }
-      return { ...player, wall, patternLines, floor, hasFirstMarker: hasNextRound && summary.tookFirstMarker, score };
+      return {
+        ...player,
+        wall,
+        patternLines,
+        floor,
+        ...(floorShield !== undefined && { floorShield }),
+        hasFirstMarker: hasNextRound && summary.tookFirstMarker,
+        score,
+      };
     });
 
   const frameState = (players: PlayerState[]): GameState => ({ ...recapState, players });
@@ -89,6 +135,6 @@ export function buildRoundFrames(recapState: GameState, prev: GameState): Playba
 /** The boards with every tile drafted and none scored yet, or null when an online update skipped past `prev`. */
 function beforeTiling(recapState: GameState, prev: GameState): PlayerState[] | null {
   if (prev.actionCounter + 1 !== recapState.actionCounter) return null;
-  if (prev.phase === 'wall_choice') return prev.players;
+  if (prev.phase === 'wall_choice' || prev.phase === 'double_choice') return prev.players;
   return recapState.lastAction && (placeDraft(prev, recapState.lastAction)?.players ?? null);
 }

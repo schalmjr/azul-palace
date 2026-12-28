@@ -13,6 +13,7 @@ rules_version = '2';
 //    - status: string (required, enum ['lobby', 'playing', 'pending_over', 'over'])
 //    - hostId: string (required, immutable, <= 128)
 //    - variant: string (required, enum ['standard', 'variant', 'crystal_double', 'crystal_bonus'])
+//    - expansions: list<string> (optional, immutable, 0..3 unique enum values in ['joker_tiles', 'special_factories', 'double_markers'])
 //    - owners: list<string> (required, 1..4 unique UIDs)
 //    - names: list<string> (required, same length as owners, each 1..20 chars)
 //    - seats: list<string> (required, same length as owners, each UID in owners)
@@ -152,7 +153,7 @@ service cloud.firestore {
           'pendingStateJson', 'stateJson', 'serverCreatedAt', 'serverUpdatedAt'
         ])
         && data.keys().hasOnly([
-          'code', 'status', 'hostId', 'variant', 'owners', 'names',
+          'code', 'status', 'hostId', 'variant', 'expansions', 'owners', 'names',
           'seats', 'members', 'turn', 'round', 'moves', 'pendingOverBy',
           'pendingStateJson', 'stateJson', 'serverCreatedAt', 'serverUpdatedAt'
         ])
@@ -160,6 +161,11 @@ service cloud.firestore {
         && data.status is string && data.status in ['lobby', 'playing', 'pending_over', 'over']
         && data.hostId is string && data.hostId.size() > 0 && data.hostId.size() <= 128
         && data.variant is string && data.variant in ['standard', 'variant', 'crystal_double', 'crystal_bonus']
+        && (!('expansions' in data)
+          || (data.expansions is list
+            && data.expansions.size() <= 3
+            && data.expansions.toSet().size() == data.expansions.size()
+            && data.expansions.hasOnly(['joker_tiles', 'special_factories', 'double_markers'])))
         && data.owners is list && data.owners.size() >= 1 && data.owners.size() <= 4
         && data.owners.toSet().size() == data.owners.size()
         && data.hostId in data.owners
@@ -212,7 +218,7 @@ service cloud.firestore {
         && prevSize < 4
         && !(request.auth.uid in prev.owners)
         && areImmutableFieldsUnchanged([
-          'code', 'status', 'hostId', 'variant', 'turn', 'round', 'moves',
+          'code', 'status', 'hostId', 'variant', 'expansions', 'turn', 'round', 'moves',
           'pendingOverBy', 'pendingStateJson', 'stateJson', 'serverCreatedAt'
         ])
         && next.owners.size() == prevSize + 1
@@ -246,7 +252,7 @@ service cloud.firestore {
         && prev.hostId == request.auth.uid
         && prev.owners.size() >= 2
         && areImmutableFieldsUnchanged([
-          'code', 'hostId', 'variant', 'owners', 'names', 'seats', 'members',
+          'code', 'hostId', 'variant', 'expansions', 'owners', 'names', 'seats', 'members',
           'pendingOverBy', 'pendingStateJson', 'serverCreatedAt'
         ])
         && next.turn == 0
@@ -267,7 +273,7 @@ service cloud.firestore {
         && request.auth.uid in prev.members
         && prev.seats[prev.turn] == request.auth.uid
         && areImmutableFieldsUnchanged([
-          'code', 'hostId', 'variant', 'owners', 'names', 'seats', 'members',
+          'code', 'hostId', 'variant', 'expansions', 'owners', 'names', 'seats', 'members',
           'pendingOverBy', 'pendingStateJson', 'serverCreatedAt'
         ])
         && next.moves == prev.moves + 1

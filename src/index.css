@@ -674,6 +674,16 @@ dialog::backdrop {
   grid-auto-rows: calc(var(--d) * 0.37);
 }
 
+.factory-fit-tiles[data-count='5'] {
+  grid-template-columns: repeat(3, calc(var(--d) * 0.255));
+  grid-auto-rows: calc(var(--d) * 0.255);
+}
+
+.factory-fit-tiles[data-count='7'] {
+  grid-template-columns: repeat(3, calc(var(--d) * 0.215));
+  grid-auto-rows: calc(var(--d) * 0.215);
+}
+
 .factory-fit-tiles > button {
   padding: 5%;
 }
@@ -698,6 +708,11 @@ dialog::backdrop {
 .surface-coaster {
   background: var(--coaster-bg);
   border: 1px solid var(--border-subtle);
+}
+
+.surface-coaster-special {
+  border-color: color-mix(in srgb, var(--accent-primary) 75%, var(--border-subtle));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-primary) 30%, transparent), 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 
 .no-scrollbar {

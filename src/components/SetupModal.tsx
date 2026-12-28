@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import type { AIDifficulty, NewGameOptions, PlayerCount, WallVariant } from '../types/game';
+import type { AIDifficulty, ExpansionKey, NewGameOptions, PlayerCount, WallVariant } from '../types/game';
 import { WALL_VARIANTS } from '../engine/boards';
-import { DIFFICULTY_LABELS, useLocale, WALL_LABELS } from '../i18n';
+import { EXPANSION_KEYS, keysToExpansions } from '../engine/constants';
+import { DIFFICULTY_LABELS, EXPANSION_LABELS, useLocale, WALL_LABELS } from '../i18n';
 import { ModalDialog } from './ModalDialog';
 
 interface SetupModalProps {
@@ -17,15 +18,24 @@ export const SetupModal: React.FC<SetupModalProps> = ({ open, onClose, onStart }
   const [playerCount, setPlayerCount] = useState<PlayerCount>(2);
   const [difficulty, setDifficulty] = useState<AIDifficulty>('artisan');
   const [variant, setVariant] = useState<WallVariant>('standard');
+  const [selectedExpansions, setSelectedExpansions] = useState<ExpansionKey[]>([]);
   const [privacyHandoff, setPrivacyHandoff] = useState(false);
   const [coachEnabled, setCoachEnabled] = useState(true);
   const [names, setNames] = useState<string[]>(['', '', '', '']);
 
+  const toggleExpansion = (key: ExpansionKey) => {
+    setSelectedExpansions((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const expansions = keysToExpansions(selectedExpansions);
     onStart({
       mode,
       variant,
+      ...(expansions && { expansions }),
       playerCount,
       aiDifficulty: difficulty,
       privacyHandoff,
@@ -41,7 +51,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({ open, onClose, onStart }
       open={open}
       onClose={onClose}
       title={pt ? 'Configurar Nova Partida' : 'New Azul Match'}
-      subtitle={pt ? 'Escolha o modo, o lado do tabuleiro e o nível de desafio.' : 'Choose mode, board side, and challenge level.'}
+      subtitle={pt ? 'Escolha o modo, o lado do tabuleiro e as expansões.' : 'Choose mode, board side, and optional expansions.'}
       maxWidthClass="max-w-lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4 text-sm">
@@ -195,9 +205,49 @@ export const SetupModal: React.FC<SetupModalProps> = ({ open, onClose, onStart }
           </div>
         </div>
 
+        {/* Official Expansions */}
+        <fieldset className="space-y-1.5">
+          <legend className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--text-muted)' }}>
+            {pt ? 'Expansões (Opcional)' : 'Expansions (Optional)'}
+          </legend>
+          <div className="space-y-1.5">
+            {EXPANSION_KEYS.map((key) => {
+              const checked = selectedExpansions.includes(key);
+              const meta = EXPANSION_LABELS[locale][key];
+              return (
+                <label
+                  key={key}
+                  className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer select-none transition-colors ${
+                    checked ? 'ring-1 ring-amber-400' : 'opacity-85 hover:opacity-100'
+                  }`}
+                  style={{
+                    background: checked ? 'var(--bg-surface-alt)' : 'var(--bg-slot)',
+                    borderColor: checked ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleExpansion(key)}
+                    className="mt-0.5 w-4 h-4 shrink-0 accent-amber-500"
+                  />
+                  <span className="min-w-0 leading-snug">
+                    <span className="block text-xs sm:text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {meta.icon} {meta.name}
+                    </span>
+                    <span className="block text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                      {meta.desc}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
         {/* Learning & Handoff toggles */}
         <div className="space-y-2 pt-1">
-          <label className="flex items-center gap-2.5 cursor-pointer select-none">
+          <label className="flex items-center gap-2.5 cursor-pointer select-none min-h-7">
             <input
               type="checkbox"
               checked={coachEnabled}
@@ -210,7 +260,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({ open, onClose, onStart }
           </label>
 
           {mode === 'pass_and_play' && (
-            <label className="flex items-center gap-2.5 cursor-pointer select-none">
+            <label className="flex items-center gap-2.5 cursor-pointer select-none min-h-7">
               <input
                 type="checkbox"
                 checked={privacyHandoff}

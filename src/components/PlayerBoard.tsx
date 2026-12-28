@@ -1,9 +1,9 @@
-import React from 'react';
-import type { DraftTarget, GameState, PlayerState } from '../types/game';
+import React, { useEffect, useState } from 'react';
+import type { DraftTarget, GameState, PlayerState, Tile, TileColor } from '../types/game';
 import { getBoard, getPrintedColor, isCrystalVariant } from '../engine/boards';
 import { WALL_SIZE } from '../engine/constants';
-import { previewDraftMove, scoreWallPlacement } from '../engine/rules';
-import { useLocale } from '../i18n';
+import { getDoubleMarkerColor, previewDraftMove, scoreWallPlacement } from '../engine/rules';
+import { TILE_LABELS, useLocale } from '../i18n';
 import { AzulejoTile } from './AzulejoTile';
 import type { SelectedDraft } from './FactoryArea';
 import { spots } from './TileFlights';
@@ -14,10 +14,12 @@ interface PlayerBoardProps {
   playerIndex: number;
   isActiveTurn: boolean;
   interactive: boolean;
+  canChooseWall?: boolean;
   selected: SelectedDraft | null;
   coachTarget?: DraftTarget | null;
   onPlaceTarget: (target: DraftTarget) => void;
-  onChooseWallCol?: (col: number) => void;
+  onChooseWallCol?: (col: number, useDouble?: boolean) => void;
+  onChooseDouble?: (row: number | null) => void;
   compact?: boolean;
   /** Phones: name and score in the board's empty corner, when the player cards make way for a second board */
   showCorner?: boolean;
@@ -43,10 +45,12 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
   playerIndex,
   isActiveTurn,
   interactive,
+  canChooseWall = true,
   selected,
   coachTarget,
   onPlaceTarget,
   onChooseWallCol,
+  onChooseDouble,
   compact = false,
   showCorner = false,
 }) => {
@@ -54,15 +58,32 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
   const pt = locale === 'pt-BR';
   const board = getBoard(state.variant);
   const wallChoice =
-    state.phase === 'wall_choice' && state.pendingWallChoice?.playerIndex === playerIndex
+    canChooseWall && state.phase === 'wall_choice' && state.pendingWallChoice?.playerIndex === playerIndex
       ? state.pendingWallChoice
       : null;
+  const doubleChoice =
+    canChooseWall && state.phase === 'double_choice' && state.pendingDoubleChoice?.playerIndex === playerIndex
+      ? state.pendingDoubleChoice
+      : null;
+
+  const [useDoubleOnWall, setUseDoubleOnWall] = useState(false);
+  useEffect(() => {
+    setUseDoubleOnWall(false);
+  }, [wallChoice?.row, state.actionCounter]);
+
+  const canClaimMarkerForCol = (col: number): TileColor | null => {
+    if (!wallChoice || player.usedDoubleMarker || !state.doubleMarkers) return null;
+    const mc = getDoubleMarkerColor(state.variant, wallChoice.row, col, wallChoice.color);
+    return mc && state.doubleMarkers.includes(mc) ? mc : null;
+  };
+  const anyDoubleCol = wallChoice ? wallChoice.legalCols.some((c) => canClaimMarkerForCol(c) !== null) : false;
 
   const floorPreview =
     interactive && selected
       ? previewDraftMove(state, playerIndex, {
           source: selected.source,
           color: selected.color,
+          ...(selected.withJokers && { withJokers: true }),
           target: { kind: 'floor' },
         })
       : null;
@@ -76,7 +97,7 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
       {/* Player Header (phones show the name and score in the player cards) */}
       {!compact && (
         <div className="flex items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0"
               style={{ background: isActiveTurn ? 'var(--accent-primary)' : 'var(--text-muted)' }}
@@ -100,9 +121,23 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                 {pt ? '1º Próx. Rodada' : '1st Next Round'}
               </span>
             )}
+            {state.expansions?.doubleScoreMarkers && (
+              <span
+                className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
+                  player.usedDoubleMarker ? 'opacity-45 line-through' : ''
+                }`}
+                style={{
+                  background: player.usedDoubleMarker ? 'var(--bg-slot)' : 'rgba(234, 179, 8, 0.16)',
+                  borderColor: player.usedDoubleMarker ? 'var(--border-subtle)' : 'var(--accent-primary)',
+                  color: player.usedDoubleMarker ? 'var(--text-muted)' : 'var(--accent-primary)',
+                }}
+              >
+                ×2 {player.usedDoubleMarker ? (pt ? 'Usado' : 'Used') : pt ? 'Pronto' : 'Ready'}
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <span
               className="text-xs uppercase tracking-wider font-semibold"
               style={{ color: 'var(--text-muted)' }}
@@ -119,22 +154,114 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
         </div>
       )}
 
-      {/* Gray Wall Placement Banner (Variant Mode); phones show it in the bar above the board */}
-      {wallChoice && !compact && (
+      {/* Double-Score Marker Choice Banner (works on desktop & phone) */}
+      {doubleChoice && onChooseDouble && (
         <div
-          className="mb-2 px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-2"
+          className="mb-2 px-3 py-2 rounded-xl border space-y-2 text-xs sm:text-sm"
+          style={{
+            background: 'rgba(234, 179, 8, 0.16)',
+            borderColor: 'var(--accent-primary)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <strong className="font-bold">
+              ×2{' '}
+              {pt
+                ? 'Usar Marcador de Pontuação em Dobro? (1× por partida)'
+                : 'Claim a Double-Score Marker? (Once per match)'}
+            </strong>
+            <button
+              type="button"
+              onClick={() => onChooseDouble(null)}
+              className="min-h-7 px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer hover:bg-white/10"
+              style={{ borderColor: 'var(--border-strong)', color: 'var(--text-secondary)' }}
+            >
+              {pt ? 'Guardar ×2 para depois' : 'Save ×2 for later'}
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {doubleChoice.options.map((opt) => (
+              <button
+                key={opt.row}
+                type="button"
+                onClick={() => onChooseDouble(opt.row)}
+                className="min-h-8 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-bold cursor-pointer hover:brightness-110 shadow-sm"
+                style={{
+                  background: 'var(--bg-surface)',
+                  borderColor: 'var(--accent-primary)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <AzulejoTile color={opt.color} size="xs" />
+                <span>
+                  {pt ? `L${opt.row + 1}` : `R${opt.row + 1}`} ({TILE_LABELS[locale][opt.markerColor]})
+                </span>
+                <span className="text-emerald-400">
+                  +{opt.basePoints} → +{opt.doubledPoints}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Wall Column Placement Banner (Gray / Crystal / Joker-only) + optional inline ×2 toggle */}
+      {wallChoice && (!compact || anyDoubleCol) && (
+        <div
+          className="mb-2 px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-2 flex-wrap"
           style={{
             background: 'rgba(234, 179, 8, 0.14)',
             borderColor: 'var(--accent-primary)',
             color: 'var(--text-primary)',
           }}
         >
-          <span>
-            {pt
-              ? `${isCrystalVariant(state.variant) ? 'Mosaico de Cristal' : 'Parede Cinza'}: escolha uma coluna destacada na Linha ${wallChoice.row + 1} para seu azulejo!`
-              : `${isCrystalVariant(state.variant) ? 'Crystal Mosaic' : 'Gray Wall'}: pick a highlighted column in Row ${wallChoice.row + 1} for your tile!`}
-          </span>
-          <AzulejoTile color={wallChoice.color} size="sm" />
+          {!compact && (
+            <span>
+              {wallChoice.color === 'joker'
+                ? pt
+                  ? `Coringa: escolha qualquer espaço livre na Linha ${wallChoice.row + 1}!`
+                  : `Joker: pick any open space in Row ${wallChoice.row + 1}!`
+                : pt
+                  ? `${isCrystalVariant(state.variant) ? 'Mosaico de Cristal' : 'Parede Cinza'}: escolha uma coluna destacada na Linha ${wallChoice.row + 1}!`
+                  : `${isCrystalVariant(state.variant) ? 'Crystal Mosaic' : 'Gray Wall'}: pick a highlighted column in Row ${wallChoice.row + 1}!`}
+            </span>
+          )}
+          <div className="flex items-center gap-2 ml-auto">
+            {anyDoubleCol && (
+              <button
+                type="button"
+                aria-pressed={useDoubleOnWall}
+                onClick={() => setUseDoubleOnWall((v) => !v)}
+                className={`min-h-7 px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                  useDoubleOnWall ? 'ring-2 ring-amber-400' : 'hover:bg-white/10'
+                }`}
+                style={{
+                  background: useDoubleOnWall ? 'var(--accent-primary)' : 'var(--bg-surface)',
+                  borderColor: 'var(--accent-primary)',
+                  color: useDoubleOnWall ? 'var(--accent-primary-ink)' : 'var(--accent-primary)',
+                }}
+              >
+                {useDoubleOnWall
+                  ? pt
+                    ? '✓ Marcador ×2 Ativo'
+                    : '✓ ×2 Marker Active'
+                  : pt
+                    ? '⚡ Usar Marcador ×2'
+                    : '⚡ Use ×2 Marker'}
+              </button>
+            )}
+            {!compact && (
+              <AzulejoTile
+                color={
+                  (player.patternLines[wallChoice.row]?.jokerCount ?? 0) > 0 || wallChoice.color === 'joker'
+                    ? 'joker'
+                    : wallChoice.color
+                }
+                size="sm"
+              />
+            )}
+          </div>
         </div>
       )}
 
@@ -156,6 +283,7 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                 ? previewDraftMove(state, playerIndex, {
                     source: selected.source,
                     color: selected.color,
+                    ...(selected.withJokers && { withJokers: true }),
                     target: { kind: 'line', row },
                   })
                 : null;
@@ -166,6 +294,10 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
               preview && !preview.legal && preview.illegalReason
                 ? (pt ? ILLEGAL_REASON_PT : ILLEGAL_REASON_EN)[preview.illegalReason]
                 : null;
+
+            const existingJokers = line.jokerCount ?? (line.color === 'joker' ? line.count : 0);
+            const ghostJokers =
+              isLegalTarget && preview ? Math.min(preview.jokerCount, line.capacity - line.count) : 0;
 
             // Live preview of the points this line would score and the tiles that wouldn't fit
             const scorePreview = preview && isLegalTarget && (
@@ -242,16 +374,26 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                       {scorePreview}
                     </span>
                   )}
-                  {/* Render slots from left to right; Azul fills pattern lines from RIGHT to LEFT */}
+                  {/* Render slots from left to right; Azul fills pattern lines from RIGHT to LEFT, Jokers rightmost */}
                   {Array.from({ length: line.capacity }, (_, slotIdx) => {
                     const rightOffset = line.capacity - 1 - slotIdx;
                     const hasExisting = rightOffset < line.count && line.color !== null;
+                    const existingTile: Tile | null = hasExisting
+                      ? rightOffset < existingJokers
+                        ? 'joker'
+                        : line.color
+                      : null;
                     const willFillGhost =
                       !hasExisting &&
                       isLegalTarget &&
                       preview !== null &&
                       selected !== null &&
                       rightOffset < line.count + preview.placedOnLine;
+                    const ghostTile: Tile | null = willFillGhost && selected
+                      ? rightOffset < line.count + ghostJokers
+                        ? 'joker'
+                        : selected.color
+                      : null;
 
                     return (
                       <div
@@ -263,11 +405,11 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                           border: '1px solid var(--border-subtle)',
                         }}
                       >
-                        {hasExisting && line.color ? (
-                          <AzulejoTile color={line.color} size="fill" />
-                        ) : willFillGhost && selected ? (
+                        {existingTile ? (
+                          <AzulejoTile color={existingTile} size="fill" />
+                        ) : ghostTile ? (
                           <div className="flex w-full h-full opacity-65 ring-1 ring-amber-300 rounded-lg">
-                            <AzulejoTile color={selected.color} size="fill" />
+                            <AzulejoTile color={ghostTile} size="fill" />
                           </div>
                         ) : null}
                       </div>
@@ -309,18 +451,29 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                 const choicePts = isChoiceTarget ? scoreWallPlacement(player.wall, row, col, state.variant).points : 0;
 
                 if (isChoiceTarget && onChooseWallCol && wallChoice) {
+                  const colMarker = canClaimMarkerForCol(col);
+                  const willDouble = useDoubleOnWall && colMarker !== null;
+                  const displayPts = willDouble ? choicePts * 2 : choicePts;
+                  const choiceTile: Tile =
+                    (player.patternLines[wallChoice.row]?.jokerCount ?? 0) > 0 || wallChoice.color === 'joker'
+                      ? 'joker'
+                      : wallChoice.color;
                   return (
                     <button
                       key={col}
                       type="button"
-                      onClick={() => onChooseWallCol(col)}
+                      onClick={() => onChooseWallCol(col, willDouble)}
                       className="board-cell relative ring-2 ring-amber-400 animate-pulse-ring cursor-pointer"
-                      style={{ background: 'rgba(234,179,8,0.18)' }}
-                      aria-label={`${pt ? 'Colocar na Linha' : 'Place at Row'} ${row + 1}, ${pt ? 'Coluna' : 'Col'} ${col + 1} (+${choicePts})`}
+                      style={{ background: willDouble ? 'rgba(234,179,8,0.34)' : 'rgba(234,179,8,0.18)' }}
+                      aria-label={`${pt ? 'Colocar na Linha' : 'Place at Row'} ${row + 1}, ${pt ? 'Coluna' : 'Col'} ${col + 1} (+${displayPts})`}
                     >
-                      <AzulejoTile color={wallChoice.color} size="fill" ghost />
-                      <span className="absolute -top-2 -right-2 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 shadow">
-                        +{choicePts}
+                      <AzulejoTile color={choiceTile} size="fill" ghost />
+                      <span
+                        className={`absolute -top-2 -right-2 text-[10px] font-bold px-1.5 py-0.5 rounded-full shadow whitespace-nowrap ${
+                          willDouble ? 'bg-amber-400 text-slate-950' : 'bg-emerald-500 text-slate-950'
+                        }`}
+                      >
+                        +{displayPts}
                       </span>
                     </button>
                   );
@@ -361,7 +514,7 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
         </div>
       </div>
 
-      {/* Floor Line (7 penalty slots) */}
+      {/* Floor Line (optional 0-penalty Shield + 7 penalty slots) */}
       <div
         onDragOver={(e) => {
           if (interactive && selected) {
@@ -406,6 +559,32 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
         </div>
 
         <div className={`flex items-center ${compact ? 'gap-0.5' : 'gap-1.5'}`}>
+          {player.floorShield !== undefined && (
+            <div
+              className="flex flex-col items-center gap-0.5 shrink-0"
+              title={
+                pt
+                  ? 'Escudo de Chão (Fábrica Especial): absorve 1 item do Chão sem penalidade nesta rodada.'
+                  : 'Floor Shield (Special Factory): absorbs 1 Floor item at 0 penalty this round.'
+              }
+            >
+              {!compact && <span className="text-[10px] font-bold text-emerald-400">🛡0</span>}
+              <div
+                className="board-cell board-cell-floor"
+                style={{
+                  background: 'rgba(16, 185, 129, 0.14)',
+                  border: '1.5px solid #10b981',
+                }}
+              >
+                {player.floorShield !== 'ready' ? (
+                  <AzulejoTile color={player.floorShield} size="fill" animatePop />
+                ) : (
+                  <span className="text-[10px] font-bold text-emerald-400">🛡0</span>
+                )}
+              </div>
+            </div>
+          )}
+
           {board.floorPenalties.map((pen, idx) => {
             const item = player.floor[idx];
             return (

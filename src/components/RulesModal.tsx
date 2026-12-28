@@ -145,6 +145,66 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
             </li>
           </ul>
         </section>
+
+        <section>
+          <h2 className="text-base font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
+            {pt ? '6. Expansões Opcionais (Combináveis com Qualquer Tabuleiro)' : '6. Optional Expansions (Mix with Any Board)'}
+          </h2>
+          <div className="space-y-2.5 text-xs">
+            <div className="p-2.5 rounded-xl border" style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}>
+              <div className="flex items-center gap-2 mb-1">
+                <AzulejoTile color="joker" size="xs" />
+                <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                  {pt ? 'Azulejos Coringa (Joker Tiles)' : 'Joker Tiles'}
+                </strong>
+              </div>
+              <p>
+                {pt
+                  ? 'Substituem 5 azulejos (2 jogadores) ou 10 azulejos (3–4 jogadores) na sacola. Você pode pegar Coringas sozinhos ou combinados com outra cor da mesma fonte. Ao completar uma linha com Coringa, ele vai para a parede (espaço livre se for só Coringas, ou espaço da cor misturada na Parede Padrão). Na pontuação final, Coringas contam para linhas e colunas, mas não contam para o bônus de 5 cores.'
+                  : 'Replaces 5 tiles (2 players) or 10 tiles (3–4 players) in the bag. Take Jokers alone or paired with all tiles of one other color from the same source. When a line with a Joker completes, the Joker moves to your wall (any open cell if Joker-only, or the mixed color’s space on the Standard Wall). Jokers count toward rows and columns, but never toward 5-of-a-color sets.'}
+              </p>
+            </div>
+
+            <div className="p-2.5 rounded-xl border" style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}>
+              <strong className="text-sm block mb-1" style={{ color: 'var(--text-primary)' }}>
+                ✦ {pt ? 'Fábricas Especiais (Master Chocolatier)' : 'Special Factories (Master Chocolatier)'}
+              </strong>
+              <p className="mb-1">
+                {pt
+                  ? 'A cada rodada, 2/3/4 Fábricas (conforme o nº de jogadores) revelam poderes especiais:'
+                  : 'Each round, 2/3/4 Factories (matching player count) flip face-up with special powers:'}
+              </p>
+              <ul className="list-disc pl-4 space-y-0.5">
+                <li>
+                  <strong>+1</strong> — {pt ? 'Recebe 1 azulejo extra da sacola (5 no total).' : 'Draws 1 extra tile from the bag (5 total).'}
+                </li>
+                <li>
+                  <strong>🧲</strong> — {pt ? 'Atrai 1 azulejo da sua cor de cada fábrica vizinha.' : 'Pulls 1 tile of its color from each adjacent factory.'}
+                </li>
+                <li>
+                  <strong>📌 {pt ? 'Fica' : 'Keep'}</strong> — {pt ? 'As sobras permanecem nesta fábrica em vez de ir ao Centro.' : 'Leftovers stay on this coaster instead of spilling to the Center.'}
+                </li>
+                <li>
+                  <strong>⇄ {pt ? 'Dividir' : 'Split'}</strong> — {pt ? 'Você distribui as sobras para as fábricas vizinhas (sem separar cores iguais).' : 'Move leftovers to the left and/or right factories without splitting same colors.'}
+                </li>
+                <li>
+                  <strong>🛡0</strong> — {pt ? 'Concede um Escudo de Chão que absorve o 1º item do Chão sem penalidade na rodada.' : 'Grants a 0-penalty Floor Shield that absorbs your first Floor item this round.'}
+                </li>
+              </ul>
+            </div>
+
+            <div className="p-2.5 rounded-xl border" style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}>
+              <strong className="text-sm block mb-1" style={{ color: 'var(--text-primary)' }}>
+                ×2 {pt ? 'Marcadores de Pontuação em Dobro' : 'Double-Score Markers'}
+              </strong>
+              <p>
+                {pt
+                  ? '5 marcadores ×2 compartilhados (um de cada cor). O azulejamento ocorre em ordem horária a partir do 1º Jogador. Uma vez por partida, ao colocar um azulejo na parede, você pode reivindicar o marcador daquela cor (se disponível) para dobrar os pontos da jogada — cumulativo com os espaços ×2 do Mosaico de Cristal!'
+                  : '5 shared color ×2 markers sit beside the table, and wall-tiling resolves clockwise from the First Player. Once per match, when placing a tile on your wall, you may claim the matching color’s available marker to double that placement’s score — stacking with Crystal ×2 spaces!'}
+              </p>
+            </div>
+          </div>
+        </section>
       </div>
     </ModalDialog>
   );

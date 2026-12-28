@@ -1,4 +1,5 @@
 import { collection, getDocs, orderBy, query, where } from 'firebase/firestore';
+import { keysToExpansions } from '../engine/constants';
 import { isValidGameState } from '../engine/storage';
 import { isLegalOnlineDeal, isLegalTransition } from '../engine/verify';
 import type { GameState } from '../types/game';
@@ -56,7 +57,7 @@ export function createTableAuditor(): (room: OnlineRoom) => Promise<TableWarning
     const legal =
       next !== null &&
       (move.moveNumber === 1
-        ? isLegalOnlineDeal(next, room.variant, room.names)
+        ? isLegalOnlineDeal(next, room.variant, room.names, keysToExpansions(room.expansions))
         : bases.some((base) => isLegalTransition(base, next)));
     if (!legal) warn(move.actorId, move.round);
     if (next) bases = legal && next.phase !== 'game_over' ? [next] : [...bases, next];
