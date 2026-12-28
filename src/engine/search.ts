@@ -47,6 +47,9 @@ const WEIGHTS = {
   win: 12,
 };
 
+/** Enough to see how a match that ends this round will finish, in a few milliseconds. */
+const ENDING_CHECK_LIMITS: SearchLimits = { maxNodes: 2_000 };
+
 const COLORS = TILE_COLORS.length;
 const FLOOR_ROW = WALL_SIZE;
 const NO_COLOR = -1;
@@ -119,8 +122,10 @@ class DraftSearch {
     }));
   }
 
-  run(): SearchResult | null {
-    let ranked = this.rankedMoves(this.me, ROOT_WIDTH);
+  /** Find the best move, among those that `allowed` accepts if given. */
+  run(allowed?: (move: number) => boolean): SearchResult | null {
+    let ranked = this.rankedMoves(this.me, allowed ? Infinity : ROOT_WIDTH);
+    if (allowed) ranked = ranked.filter(allowed).slice(0, ROOT_WIDTH);
     if (ranked.length === 0) return null;
     let best = { move: ranked[0], value: 0, depth: 0 };
 
@@ -156,6 +161,41 @@ class DraftSearch {
       if (!(err instanceof OutOfBudget)) throw err;
     }
     return moves.map((move, i) => ({ move: this.toDraftMove(move), score: scores[i] })).sort((a, b) => b.score - a.score);
+  }
+
+  /** Expected final lead after one move, looking as far ahead as the limits allow. */
+  valueOf(move: number): number {
+    let value = 0;
+    try {
+      for (let depth = 0; depth < this.tilesLeft; depth++) value = this.after(this.me, move, depth, -INFINITY, INFINITY);
+    } catch (err) {
+      if (!(err instanceof OutOfBudget)) throw err;
+    }
+    return value;
+  }
+
+  /** Whether this move is the one that ends the match, by completing the first wall row of any player. */
+  endsMatch(move: number): boolean {
+    const row = move % 10;
+    if (row === FLOOR_ROW || this.seats.some((seat) => this.evaluate(seat).completesRow)) return false;
+    const seat = this.seats[this.me];
+    const sourceIndex = Math.floor(move / 100);
+    const color = Math.floor(move / 10) % 10;
+    const { floor, hasMarker } = seat;
+    const lineColor = seat.lineColor[row];
+    const lineCount = seat.lineCount[row];
+    this.place(seat, color, row, this.sources[sourceIndex][color], sourceIndex === this.centerIndex && this.markerInCenter);
+    const { completesRow } = this.evaluate(seat);
+    seat.floor = floor;
+    seat.hasMarker = hasMarker;
+    seat.lineColor[row] = lineColor;
+    seat.lineCount[row] = lineCount;
+    return completesRow;
+  }
+
+  packMove({ source, color, target }: DraftMove): number {
+    const sourceIndex = source.kind === 'center' ? this.centerIndex : source.index;
+    return sourceIndex * 100 + TILE_COLORS.indexOf(color) * 10 + (target.kind === 'floor' ? FLOOR_ROW : target.row);
   }
 
   /** Moves are packed as source * 100 + color * 10 + row, with FLOOR_ROW for the floor. */
@@ -419,9 +459,28 @@ class DraftSearch {
   }
 }
 
-/** Find the active player's strongest draft move by looking several turns ahead. */
+/**
+ * Find the active player's strongest draft move by looking several turns ahead. A player who is
+ * losing leaves it to the others to end the match, since they may not see it or may slip up.
+ */
 export function searchBestMove(state: GameState, limits: SearchLimits): SearchResult | null {
-  return state.phase === 'drafting' ? new DraftSearch(state, limits).run() : null;
+  if (state.phase !== 'drafting') return null;
+  const best = new DraftSearch(state, limits).run();
+  if (!best || best.value >= 0) return best;
+  // A search that ran out of budget cannot be used again, so look again with a fresh one
+  const search = new DraftSearch(state, { ...limits, maxMs: limits.maxMs && limits.maxMs / 2 });
+  if (!search.endsMatch(search.packMove(best.move))) return best;
+  return search.run((move) => !search.endsMatch(move)) ?? best;
+}
+
+/** Whether a move ends the match, by completing a wall row, in a loss once the rest of the round is played. */
+export function endsInLoss(state: GameState, move: DraftMove): boolean {
+  if (state.phase !== 'drafting' || move.target.kind === 'floor') return false;
+  const tilesInRow = state.players[state.activePlayerIndex].wall[move.target.row].filter((tile) => tile !== null);
+  if (tilesInRow.length < WALL_SIZE - 1) return false;
+  const search = new DraftSearch(state, ENDING_CHECK_LIMITS);
+  const packed = search.packMove(move);
+  return search.endsMatch(packed) && search.valueOf(packed) < 0;
 }
 
 /**

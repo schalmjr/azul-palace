@@ -7,7 +7,7 @@ import {
   previewDraftMove,
   scoreWallPlacement,
 } from './rules';
-import { searchBestMove, type SearchLimits } from './search';
+import { endsInLoss, searchBestMove, type SearchLimits } from './search';
 
 /** How far the Master and the Coach think. The time limit only matters on slow phones. */
 const MASTER_LIMITS: SearchLimits = { maxNodes: 30_000, maxMs: 700 };
@@ -134,13 +134,36 @@ export function evaluateMove(
   return score;
 }
 
+/**
+ * Daily Challenges up to this day began with an opponent that ended lost matches. They keep it,
+ * so everyone on a day's leaderboard faces the same opponent.
+ */
+const LAST_DAILY_ENDING_LOST_MATCHES = '2026-12-28';
+
+function playsOnWhenBehind(state: GameState): boolean {
+  return !state.dailyKey || state.dailyKey > LAST_DAILY_ENDING_LOST_MATCHES;
+}
+
 /** Choose a move for an AI opponent based on difficulty. */
 export function chooseAIMove(state: GameState, difficulty: AIDifficulty): DraftMove | null {
   if (difficulty === 'master') return searchBestMove(state, MASTER_LIMITS)?.move ?? null;
 
-  const moves = getLegalDraftMoves(state, state.activePlayerIndex);
+  let moves = getLegalDraftMoves(state, state.activePlayerIndex);
   if (moves.length === 0) return null;
 
+  const favorite = pickMove(state, moves, difficulty);
+  if (!playsOnWhenBehind(state)) return favorite;
+  let choice = favorite;
+  while (endsInLoss(state, choice)) {
+    const rejected = choice;
+    moves = moves.filter((move) => move !== rejected);
+    if (moves.length === 0) return favorite;
+    choice = pickMove(state, moves, difficulty);
+  }
+  return choice;
+}
+
+function pickMove(state: GameState, moves: DraftMove[], difficulty: 'apprentice' | 'artisan'): DraftMove {
   const scored = moves
     .map((move) => ({ move, score: evaluateMove(state, state.activePlayerIndex, move, difficulty) }))
     .sort((a, b) => b.score - a.score);

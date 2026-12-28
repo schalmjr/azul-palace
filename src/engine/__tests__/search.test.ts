@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { GameState, TileColor } from '../../types/game';
+import type { DraftMove, GameState, TileColor } from '../../types/game';
 import { chooseAIMove, getCoachSuggestion } from '../ai';
+import { STANDARD_WALL } from '../constants';
 import { applyDraftMove, continueFromRoundRecap, createNewGame } from '../gameReducer';
 import { getLegalDraftMoves } from '../rules';
-import { rankMoves, searchBestMove } from '../search';
+import { endsInLoss, rankMoves, searchBestMove } from '../search';
 
 const LIMITS = { maxNodes: 3_000 };
 
@@ -70,4 +71,41 @@ describe('Look-ahead search', () => {
     }
     expect(wins).toBeGreaterThanOrEqual(8);
   }, 30_000);
+
+  describe('when a move would end the match', () => {
+    /** The active player needs one teal to complete the top wall row; red can go on line 2 instead. */
+    function canFinishRow(rivalScore: number): GameState {
+      const state = endOfRound(['teal', 'red', 'black', 'black']);
+      state.players[0].wall[0] = [...STANDARD_WALL[0].slice(0, 4), null];
+      state.players[0].score = 20;
+      state.players[1].score = rivalScore;
+      return state;
+    }
+    const finishes = (move: DraftMove | null) => move?.color === 'teal' && move.target.kind === 'line' && move.target.row === 0;
+
+    it.each(['apprentice', 'artisan', 'master'] as const)('%s plays on if ending it would lose', (difficulty) => {
+      for (let counter = 0; counter < 8; counter++) {
+        expect(finishes(chooseAIMove({ ...canFinishRow(45), actionCounter: counter }, difficulty))).toBe(false);
+      }
+    });
+
+    it.each(['artisan', 'master'] as const)('%s still ends a match it wins', (difficulty) => {
+      expect(finishes(chooseAIMove(canFinishRow(5), difficulty))).toBe(true);
+    });
+
+    it('no longer holds back once a rival has ended the match', () => {
+      const state = canFinishRow(45);
+      const finish: DraftMove = { source: { kind: 'center' }, color: 'teal', target: { kind: 'line', row: 0 } };
+      expect(endsInLoss(state, finish)).toBe(true);
+      state.players[1].wall[0] = [...STANDARD_WALL[0].slice(0, 4), null];
+      state.players[1].patternLines[0] = { capacity: 1, color: 'teal', count: 1 };
+      expect(endsInLoss(state, finish)).toBe(false);
+    });
+
+    it('keeps the opponent the same for a Daily Challenge that had already begun', () => {
+      const state = canFinishRow(45);
+      expect(finishes(chooseAIMove({ ...state, dailyKey: '2026-12-28' }, 'artisan'))).toBe(true);
+      expect(finishes(chooseAIMove({ ...state, dailyKey: '2026-12-29' }, 'artisan'))).toBe(false);
+    });
+  });
 });
