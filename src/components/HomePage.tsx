@@ -14,6 +14,7 @@ interface HomePageProps {
   onContinue: () => void;
   onStartTutorial: () => void;
   onStartDaily: () => void;
+  onOpenLeaderboard: () => void;
   onOpenSetup: () => void;
   onOpenOnline: () => void;
   onOpenRules: () => void;
@@ -29,6 +30,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onContinue,
   onStartTutorial,
   onStartDaily,
+  onOpenLeaderboard,
   onOpenSetup,
   onOpenOnline,
   onOpenRules,
@@ -181,6 +183,22 @@ export const HomePage: React.FC<HomePageProps> = ({
               </p>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={onOpenLeaderboard}
+            className="surface-card w-full rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
+          >
+            <div>
+              <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                🏅 {pt ? 'Placar dos Amigos' : 'Friends Leaderboard'}
+              </strong>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                {pt ? 'Compare o Desafio Diário com seus amigos.' : 'Compare Daily Challenge scores with friends.'}
+              </p>
+            </div>
+            <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
+          </button>
 
           <button
             type="button"

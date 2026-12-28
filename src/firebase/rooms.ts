@@ -47,7 +47,7 @@ export function timestampToMillis(value: unknown): number {
   return 0;
 }
 
-function isPermissionDenied(err: unknown): boolean {
+export function isPermissionDenied(err: unknown): boolean {
   const code = (err as { code?: string })?.code ?? '';
   const msg = err instanceof Error ? err.message : String(err);
   return code === 'permission-denied' || msg.includes('Missing or insufficient permissions');
