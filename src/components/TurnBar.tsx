@@ -12,8 +12,8 @@ interface TurnBarProps {
   /** The last move's tiles are still landing on the previous player's board */
   landing: boolean;
   selected: SelectedDraft | null;
-  /** Set when the coach has no card of its own on screen (phones) */
-  coach: { advice: CoachAdvice; revealed: boolean; onToggle: () => void } | null;
+  /** Set when the coach has no card of its own on screen (phones). No advice means it is still thinking. */
+  coach: { advice: CoachAdvice | null; revealed: boolean; onToggle: () => void } | null;
   onCancelSelection: () => void;
   onViewActive: () => void;
 }
@@ -78,7 +78,13 @@ export const TurnBar: React.FC<TurnBarProps> = ({
     action = { label: pt ? 'Cancelar' : 'Cancel', onClick: onCancelSelection };
   } else if (coach?.revealed) {
     icon = <span aria-hidden="true">💡</span>;
-    text = pt ? coach.advice.reasonPt : coach.advice.reasonEn;
+    text = coach.advice
+      ? pt
+        ? coach.advice.reasonPt
+        : coach.advice.reasonEn
+      : pt
+        ? 'Pensando…'
+        : 'Thinking…';
     action = { label: pt ? 'Ocultar' : 'Hide', onClick: coach.onToggle };
   } else {
     // What the previous player just did, so their move isn't missed
