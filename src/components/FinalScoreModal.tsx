@@ -2,6 +2,7 @@ import React from 'react';
 import type { GameState } from '../types/game';
 import type { AchievementDef } from '../engine/records';
 import { getBoard } from '../engine/boards';
+import { rankFinalScores } from '../engine/rules';
 import { useLocale, WALL_LABELS } from '../i18n';
 import { ModalDialog } from './ModalDialog';
 
@@ -86,9 +87,7 @@ function downloadMasterpieceCard(state: GameState, pt: boolean): void {
   }
 
   // Standings on the left
-  const bonuses = state.finalBonuses ?? [];
-  const ranked = [...bonuses].sort((a, b) => b.totalScore - a.totalScore);
-  ranked.forEach((b, idx) => {
+  rankFinalScores(state.finalBonuses ?? []).forEach((b, idx) => {
     const p = state.players[b.playerIndex];
     const y = 170 + idx * 82;
     const isWin = state.winnerIndices.includes(b.playerIndex);
@@ -96,7 +95,7 @@ function downloadMasterpieceCard(state: GameState, pt: boolean): void {
     ctx.fillRect(52, y - 34, 500, 68);
     ctx.fillStyle = isWin ? '#fde047' : '#f1f5f9';
     ctx.font = 'bold 24px Georgia, serif';
-    ctx.fillText(`${isWin ? '👑 ' : ''}${p.name}`, 70, y);
+    ctx.fillText(`${isWin ? '👑 ' : ''}${p.name}`, 70, y, 390);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '14px system-ui, sans-serif';
     ctx.fillText(
@@ -132,7 +131,7 @@ export const FinalScoreModal: React.FC<FinalScoreModalProps> = ({
   if (!open || bonuses.length === 0) return null;
 
   const board = getBoard(state.variant);
-  const ranked = [...bonuses].sort((a, b) => b.totalScore - a.totalScore || b.completedRows - a.completedRows);
+  const ranked = rankFinalScores(bonuses);
   const winners = state.winnerIndices.map((i) => state.players[i]?.name).join(' & ');
 
   return (

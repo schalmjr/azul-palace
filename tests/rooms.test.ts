@@ -1,6 +1,6 @@
 /** Runs the real online-table code against firestore.rules in the emulator: npm run test:rules */
 import { initializeApp } from 'firebase/app';
-import { connectFirestoreEmulator, doc, getDoc, getFirestore, Timestamp, serverTimestamp, updateDoc, type Firestore } from 'firebase/firestore';
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, Timestamp, serverTimestamp, updateDoc, writeBatch, type Firestore } from 'firebase/firestore';
 import { describe, expect, it, vi } from 'vitest';
 
 const client = vi.hoisted(() => ({
@@ -179,6 +179,24 @@ describe('online tables under firestore.rules', { timeout: 60_000 }, () => {
     await resolveOnlineMatchEnd(second, false);
     await playToEnd(second);
     expect(await createTableAuditor()(await read(second))).toEqual([]);
+  });
+
+  it('does not let the host swap the board after others have joined', async () => {
+    as('alice');
+    const { code } = await createOnlineRoom('Alice', 'standard');
+    as('bob');
+    await joinOnlineRoom(code, 'Bob');
+    const start = (extra: object) => {
+      const db = dbFor('alice');
+      const batch = writeBatch(db);
+      const stateJson = '{}';
+      batch.set(doc(db, 'rooms', code, 'moves', '1'), { moveNumber: 1, actorId: 'alice', round: 1, stateJson, createdAt: serverTimestamp() });
+      batch.update(doc(db, 'rooms', code), { status: 'playing', round: 1, moves: 1, stateJson, serverUpdatedAt: serverTimestamp(), ...extra });
+      return batch.commit();
+    };
+    await expect(start({ variant: 'crystal_bonus' })).rejects.toMatchObject({ code: 'permission-denied' });
+    await start({});
+    expect((await read(code)).status).toBe('playing');
   });
 
   it('allows a stand-in only after 3 minutes, and lets the player reclaim the seat', async () => {

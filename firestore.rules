@@ -246,7 +246,7 @@ service cloud.firestore {
         && prev.hostId == request.auth.uid
         && prev.owners.size() >= 2
         && areImmutableFieldsUnchanged([
-          'code', 'hostId', 'owners', 'names', 'seats', 'members',
+          'code', 'hostId', 'variant', 'owners', 'names', 'seats', 'members',
           'pendingOverBy', 'pendingStateJson', 'serverCreatedAt'
         ])
         && next.turn == 0
@@ -506,6 +506,7 @@ service cloud.firestore {
         && d.members == [request.auth.uid]
         && d.names is map
         && d.names.keys().hasOnly([request.auth.uid])
+        && request.auth.uid in d.names
         && validGroupName(d.names[request.auth.uid])
         && d.createdAt == request.time;
     }
@@ -526,12 +527,14 @@ service cloud.firestore {
       return !(request.auth.uid in prev.members)
         && prev.members.size() < 20
         && next.members == prev.members.concat([request.auth.uid])
+        && request.auth.uid in next.names
         && validGroupName(next.names[request.auth.uid]);
     }
 
     function validGroupRename() {
       return request.auth.uid in resource.data.members
         && request.resource.data.members == resource.data.members
+        && request.auth.uid in request.resource.data.names
         && validGroupName(request.resource.data.names[request.auth.uid]);
     }
 
@@ -544,7 +547,8 @@ service cloud.firestore {
     }
 
     function isGroupMember(groupCode) {
-      return request.auth.uid in get(/databases/$(database)/documents/groups/$(groupCode)).data.members;
+      return exists(/databases/$(database)/documents/groups/$(groupCode))
+        && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupCode)).data.members;
     }
 
     // A calendar day runs from 14h before to 36h after its UTC midnight, depending on the time zone.
@@ -577,7 +581,15 @@ service cloud.firestore {
 
       allow update: if isAuthenticated()
         && changesOnlyOwnMembership()
-        && (validGroupJoin() || validGroupRename() || validGroupLeave());
+        && validGroupJoin();
+
+      allow update: if isAuthenticated()
+        && changesOnlyOwnMembership()
+        && validGroupRename();
+
+      allow update: if isAuthenticated()
+        && changesOnlyOwnMembership()
+        && validGroupLeave();
 
       allow delete: if false;
 

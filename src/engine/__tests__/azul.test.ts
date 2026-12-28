@@ -14,6 +14,7 @@ import {
   determineWinners,
   getLegalDraftMoves,
   previewDraftMove,
+  rankFinalScores,
   scoreWallPlacement,
 } from '../rules';
 import { FACTORY_COUNT_BY_PLAYERS, STANDARD_WALL } from '../constants';
@@ -110,6 +111,19 @@ describe('Azul Palace Rules & Engine', () => {
     expect(cross.points).toBe(4);
   });
 
+  it('lets a player whose Floor is full take the First Player marker and start the next round', () => {
+    const state = createNewGame({ mode: 'pass_and_play', variant: 'standard', playerCount: 2, seed: 4 });
+    state.factories = state.factories.map(() => []);
+    state.center = ['red'];
+    state.activePlayerIndex = 1;
+    state.players[1].floor = Array(7).fill('blue');
+    const recap = applyDraftMove(state, { source: { kind: 'center' }, color: 'red', target: { kind: 'line', row: 0 } });
+    expect(recap.lastRoundRecap).toMatchObject({ nextFirstPlayerIndex: 1 });
+    expect(recap.lastRoundRecap!.summaries[1]).toMatchObject({ tookFirstMarker: true, floorPenalty: 14 });
+    expect(recap.lastRoundRecap!.summaries[1].floorItems).not.toContain('first');
+    expect(continueFromRoundRecap(recap).activePlayerIndex).toBe(1);
+  });
+
   it('blocks placing a color on a pattern line if that color is already tiled on that wall row', () => {
     const state = createNewGame({ mode: 'solo', variant: 'standard', playerCount: 2, seed: 7 });
     state.players[0].wall[0][0] = STANDARD_WALL[0][0]; // 'blue'
@@ -175,6 +189,20 @@ describe('Azul Palace Rules & Engine', () => {
       state.players[1].wall[1][c] = STANDARD_WALL[1][c];
     }
     expect(determineWinners(state.players)).toEqual([1]);
+  });
+
+  it('ranks final scores the way it picks the winner', () => {
+    const state = createNewGame({ mode: 'solo', variant: 'standard', playerCount: 3, seed: 1 });
+    const scores = [
+      [50, 1],
+      [50, 2],
+      [61, 0],
+    ].map(([totalScore, completedRows], idx) => ({
+      ...calculateFinalBonuses(state.players[idx], idx, 'standard'),
+      totalScore,
+      completedRows,
+    }));
+    expect(rankFinalScores(scores).map((b) => b.playerIndex)).toEqual([2, 1, 0]);
   });
 
   it('supports Gray Artisan Variant wall with freeform non-repeating column selection', () => {

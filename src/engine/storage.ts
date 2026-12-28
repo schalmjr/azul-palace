@@ -47,6 +47,7 @@ function isValidPlayer(raw: unknown): raw is PlayerState {
   return (
     typeof p.name === 'string' &&
     isInt(p.score) &&
+    p.score >= 0 &&
     Array.isArray(p.patternLines) &&
     p.patternLines.length === WALL_SIZE &&
     p.patternLines.every(

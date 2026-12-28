@@ -31,6 +31,18 @@ describe('online move verification', () => {
     }
   });
 
+  it('does not care in which order another version of the app lists the same fields', () => {
+    const reorder = (v: unknown): unknown =>
+      Array.isArray(v)
+        ? v.map(reorder)
+        : v && typeof v === 'object'
+          ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, reorder(x)]))
+          : v;
+    const prev = createNewGame({ mode: 'online', variant: 'standard', playerCount: 2, seed: 2 });
+    const next = applyDraftMove(prev, chooseAIMove(prev, 'artisan')!);
+    expect(isLegalTransition(prev, reorder(next) as GameState)).toBe(true);
+  });
+
   it('rejects forged results of an otherwise legal move', () => {
     const s = deal(2, 'standard', 11);
     const forgeries: Record<string, (n: GameState) => void> = {
