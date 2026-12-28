@@ -2,7 +2,7 @@ import type { DraftMove, GameState, TileColor } from '../types/game';
 import { chooseAIWallCol } from './ai';
 import { getBoard } from './boards';
 import { MAX_FLOOR_SLOTS, TILE_COLORS, WALL_SIZE } from './constants';
-import { calculateFloorPenalty, canCompleteAnyRow, getLegalWallCols, scoreWallPlacement } from './rules';
+import { calculateFloorPenalty, canCompleteAnyRow, getLegalWallCols, previewDraftMove, scoreWallPlacement } from './rules';
 
 /**
  * Look-ahead search for the Master AI and the Coach.
@@ -176,10 +176,10 @@ class DraftSearch {
     return value;
   }
 
-  /** Whether this move is the one that ends the match, by completing the first wall row of any player. */
+  /** Whether this move is the one that ends the match: by completing the first row, or by blocking the last one. */
   endsMatch(move: number): boolean {
     const row = move % 10;
-    if (row === FLOOR_ROW || this.seats.some((seat) => this.evaluate(seat).completesRow)) return false;
+    if (row === FLOOR_ROW || this.isEnding()) return false;
     const seat = this.seats[this.me];
     const sourceIndex = Math.floor(move / 100);
     const color = Math.floor(move / 10) % 10;
@@ -187,12 +187,12 @@ class DraftSearch {
     const lineColor = seat.lineColor[row];
     const lineCount = seat.lineCount[row];
     this.place(seat, color, row, this.sources[sourceIndex][color], sourceIndex === this.centerIndex && this.markerInCenter);
-    const { completesRow } = this.evaluate(seat);
+    const ends = this.isEnding();
     seat.floor = floor;
     seat.hasMarker = hasMarker;
     seat.lineColor[row] = lineColor;
     seat.lineCount[row] = lineCount;
-    return completesRow;
+    return ends;
   }
 
   packMove({ source, color, target }: DraftMove): number {
@@ -346,10 +346,16 @@ class DraftSearch {
     );
   }
 
+  /** Whether the lines filled so far already make this the last round. */
+  private isEnding(): boolean {
+    const evals = this.seats.map((seat) => this.evaluate(seat));
+    return evals.some((e) => e.completesRow) || evals.every((e) => e.blocked);
+  }
+
   /** How far `me` is ahead of the strongest opponent if the round stopped here. */
   private lead(): number {
     const evals = this.seats.map((seat) => this.evaluate(seat));
-    const ends = evals.some((e) => e.completesRow) || evals.every((e) => e.blocked);
+    const ends = this.isEnding();
     let rival = -INFINITY;
     evals.forEach((e, i) => {
       if (i !== this.me) rival = Math.max(rival, ends ? e.ending : e.ongoing);
@@ -472,11 +478,11 @@ export function searchBestMove(state: GameState, limits: SearchLimits): SearchRe
   return search.run((move) => !search.endsMatch(move)) ?? best;
 }
 
-/** Whether a move ends the match, by completing a wall row, in a loss once the rest of the round is played. */
+/** Whether a move is the one that ends the match, in a loss once the rest of the round is played. */
 export function endsInLoss(state: GameState, move: DraftMove): boolean {
   if (state.phase !== 'drafting' || move.target.kind === 'floor') return false;
-  const tilesInRow = state.players[state.activePlayerIndex].wall[move.target.row].filter((tile) => tile !== null);
-  if (tilesInRow.length < WALL_SIZE - 1) return false;
+  // Only a finished line changes the wall
+  if (!previewDraftMove(state, state.activePlayerIndex, move).completesLine) return false;
   const search = new DraftSearch(state, ENDING_CHECK_LIMITS);
   const packed = search.packMove(move);
   return search.endsMatch(packed) && search.valueOf(packed) < 0;
