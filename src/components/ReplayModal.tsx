@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { DraftMove, DraftSource, GameState } from '../types/game';
 import { FLOOR_PENALTIES, STANDARD_WALL, TILE_COLORS } from '../engine/constants';
-import { buildReplaySteps, reviewReplay, type ReplayStep } from '../engine/replay';
+import { buildReplaySteps, type ReplayReview, type ReplayStep } from '../engine/replay';
 import { previewDraftMove } from '../engine/rules';
 import type { SavedReplay } from '../engine/storage';
+import { thinkOfReview } from '../engine/thinking';
 import { TILE_LABELS, useLocale } from '../i18n';
 import { AzulejoTile } from './AzulejoTile';
 import { ModalDialog } from './ModalDialog';
@@ -184,11 +185,26 @@ const ReplayViewer: React.FC<{ replay: SavedReplay; steps: ReplayStep[] }> = ({ 
   const locale = useLocale();
   const pt = locale === 'pt-BR';
   const [reviewed, setReviewed] = useState(replay.myIndex);
-  const review = useMemo(() => reviewReplay(steps, reviewed), [steps, reviewed]);
-  const { missed } = review;
-  const [index, setIndex] = useState(missed?.stepIndex ?? 0);
+  const [review, setReview] = useState<ReplayReview | null>(null);
+  const missed = review?.missed ?? null;
+  const [index, setIndex] = useState(0);
+  // Finding the missed move takes a moment. Once found, open it unless the player is already looking around
+  const browsing = useRef(false);
   const [showBetter, setShowBetter] = useState(true);
   const [playing, setPlaying] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    setReview(null);
+    void thinkOfReview(replay.log, reviewed).then((found) => {
+      if (!current) return;
+      setReview(found);
+      if (found?.missed && !browsing.current) setIndex(found.missed.stepIndex);
+    });
+    return () => {
+      current = false;
+    };
+  }, [replay.log, reviewed]);
 
   const atEnd = index >= steps.length - 1;
   useEffect(() => {
@@ -202,6 +218,7 @@ const ReplayViewer: React.FC<{ replay: SavedReplay; steps: ReplayStep[] }> = ({ 
   }, [playing, atEnd, index]);
 
   const goTo = (next: number) => {
+    browsing.current = true;
     setPlaying(false);
     setIndex(Math.min(steps.length - 1, Math.max(0, next)));
   };
@@ -232,7 +249,8 @@ const ReplayViewer: React.FC<{ replay: SavedReplay; steps: ReplayStep[] }> = ({ 
               aria-pressed={reviewed === p.i}
               onClick={() => {
                 setReviewed(p.i);
-                goTo(reviewReplay(steps, p.i).missed?.stepIndex ?? 0);
+                setPlaying(false);
+                browsing.current = false;
               }}
               className={`px-2.5 py-1 rounded-lg font-semibold border cursor-pointer ${reviewed === p.i ? 'ring-1 ring-amber-400' : ''}`}
               style={buttonStyle}
@@ -249,7 +267,9 @@ const ReplayViewer: React.FC<{ replay: SavedReplay; steps: ReplayStep[] }> = ({ 
       >
         <div className="flex items-center justify-between gap-2">
           <strong style={{ color: 'var(--accent-primary)' }}>
-            {missed
+            {!review
+              ? `💡 ${pt ? 'Procurando sua melhor jogada perdida…' : 'Looking for your best missed move…'}`
+              : missed
               ? `💡 ${pt ? `Melhor jogada perdida · Rodada ${missed.round}` : `Best missed move · Round ${missed.round}`}`
               : `✨ ${pt ? 'Nenhuma grande chance perdida' : 'No big misses'}`}
           </strong>
@@ -292,9 +312,13 @@ const ReplayViewer: React.FC<{ replay: SavedReplay; steps: ReplayStep[] }> = ({ 
           </>
         )}
         <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-          {pt
-            ? `Igual ao Treinador em ${review.matched} de ${review.turns} jogadas.`
-            : `Matched the Coach on ${review.matched} of ${review.turns} turns.`}
+          {review
+            ? pt
+              ? `${review.strong} de ${review.turns} jogadas sem opção claramente melhor.`
+              : `${review.strong} of ${review.turns} turns had no clearly better move.`
+            : pt
+              ? 'Você já pode ver a partida.'
+              : 'You can step through the match meanwhile.'}
         </p>
       </div>
 
@@ -338,6 +362,7 @@ const ReplayViewer: React.FC<{ replay: SavedReplay; steps: ReplayStep[] }> = ({ 
           <button
             type="button"
             onClick={() => {
+              browsing.current = true;
               if (!playing && atEnd) setIndex(0);
               setPlaying(!playing);
             }}

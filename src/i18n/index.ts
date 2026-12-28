@@ -71,11 +71,11 @@ export const DIFFICULTY_LABELS: Record<'en' | 'pt-BR', Record<'apprentice' | 'ar
   en: {
     apprentice: { name: 'Apprentice', desc: 'Relaxed pace — great while learning the rules.' },
     artisan: { name: 'Artisan', desc: 'Balanced opponent — builds solid rows and columns.' },
-    master: { name: 'Master Tiler', desc: 'Sharp strategist — chases combos and blocks your lines.' },
+    master: { name: 'Master Tiler', desc: 'Formidable strategist — plans several turns ahead and blocks your lines.' },
   },
   'pt-BR': {
     apprentice: { name: 'Aprendiz', desc: 'Ritmo tranquilo — ideal enquanto você aprende as regras.' },
     artisan: { name: 'Artesão', desc: 'Oponente equilibrado — constrói linhas e colunas sólidas.' },
-    master: { name: 'Mestre Azulejista', desc: 'Estrategista afiado — busca combos e bloqueia suas linhas.' },
+    master: { name: 'Mestre Azulejista', desc: 'Estrategista formidável — planeja várias jogadas à frente e bloqueia suas linhas.' },
   },
 };

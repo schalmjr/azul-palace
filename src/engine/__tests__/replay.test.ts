@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { GameState, WallVariant } from '../../types/game';
-import { chooseAIMove, evaluateMove, getCoachSuggestion } from '../ai';
+import type { DraftMove, GameState, WallVariant } from '../../types/game';
+import { chooseAIMove, getCoachSuggestion } from '../ai';
 import { applyDraftMove, applyWallColumnChoice, continueFromRoundRecap, createNewGame } from '../gameReducer';
 import {
   buildReplaySteps,
@@ -11,7 +11,7 @@ import {
   startReplayLog,
   type ReplayLog,
 } from '../replay';
-import { getLegalDraftMoves } from '../rules';
+import { rankMoves } from '../search';
 import { sanitizeBundle } from '../storage';
 
 type Difficulty = 'apprentice' | 'master';
@@ -83,28 +83,33 @@ describe('match replay', () => {
 });
 
 describe('best missed move', () => {
-  it('finds the turn furthest below the Coach and explains the better move', () => {
-    const { log } = playMatch(8);
-    const steps = buildReplaySteps(log)!;
-    const { missed, matched, turns } = reviewReplay(steps, 0);
-    const gapAt = (i: number) => {
-      const { before, action } = steps[i];
-      if (action.kind !== 'draft' || before.activePlayerIndex !== 0) return 0;
-      const scores = getLegalDraftMoves(before).map((m) => evaluateMove(before, 0, m, 'master'));
-      return Math.max(...scores) - evaluateMove(before, 0, action.move, 'master');
-    };
-    const gaps = steps.map((_, i) => gapAt(i));
-    expect(gaps[missed!.stepIndex]).toBe(Math.max(...gaps));
-    const coach = getCoachSuggestion(steps[missed!.stepIndex].before)!;
-    expect(missed).toMatchObject({ better: coach.move, reasonEn: coach.reasonEn });
-    expect(missed!.better).not.toEqual(missed!.played);
-    expect(matched).toBeLessThan(turns);
+  const lead = (state: GameState, move: DraftMove) =>
+    rankMoves(state).find((r) => JSON.stringify(r.move) === JSON.stringify(move))!.score;
+
+  it('finds a turn where the Coach had a clearly better move, and explains it', () => {
+    const steps = buildReplaySteps(playMatch(8).log)!;
+    const { missed, strong, turns } = reviewReplay(steps, 0);
+    const { before, action } = steps[missed!.stepIndex];
+    expect(before.activePlayerIndex).toBe(0);
+    expect(action).toEqual({ kind: 'draft', move: missed!.played });
+    expect(lead(before, missed!.better) - lead(before, missed!.played)).toBeGreaterThanOrEqual(2);
+    expect(missed!.reasonEn).toContain('Take');
+    expect(strong).toBeLessThan(turns);
   });
 
-  it('reports no miss to a player who always matches the Coach', () => {
-    const steps = buildReplaySteps(playMatch(9, 'standard', 'master').log)!;
-    const review = reviewReplay(steps, 1);
+  it('has nothing to criticize when the player always takes the Coach’s move', () => {
+    const review = reviewReplay(buildReplaySteps(playMatch(9, 'standard', 'master').log)!, 1);
     expect(review.missed).toBeNull();
-    expect(review.matched).toBe(review.turns);
+    expect(review.strong).toBe(review.turns);
+  });
+
+  it('does not count taking the same tiles from an identical factory as a miss', () => {
+    const start = createNewGame({ mode: 'pass_and_play', variant: 'standard', playerCount: 2, seed: 1 });
+    start.factories[1] = [...start.factories[0]].reverse();
+    const best = getCoachSuggestion({ ...start, factories: [start.factories[0], start.factories[1]] })!.move;
+    const twin = { ...best, source: { kind: 'factory' as const, index: 1 } };
+    const state = { ...start, factories: [start.factories[0], start.factories[1]] };
+    const log = recordAction(undefined, state, applyDraftMove(state, twin));
+    expect(reviewReplay(buildReplaySteps(log)!, 0).missed).toBeNull();
   });
 });

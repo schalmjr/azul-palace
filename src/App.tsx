@@ -10,7 +10,8 @@ import {
   dismissHandoff,
   toggleCoachHints,
 } from './engine/gameReducer';
-import { chooseAIMove, chooseAIWallCol, getCoachSuggestion } from './engine/ai';
+import { chooseAIWallCol, type CoachAdvice } from './engine/ai';
+import { thinkOfAdvice, thinkOfMove } from './engine/thinking';
 import { getDailySeed, getTodayKey, previousDayKey } from './engine/daily';
 import {
   createSaveId,
@@ -30,8 +31,10 @@ import { recordAction, replayLogFromStates, rewindReplayLog, startReplayLog } fr
 import { soundFx } from './engine/sound';
 import { applyTheme, loadTheme, type ThemeId } from './theme';
 import { usePreferences } from './preferences';
-import { TILE_LABELS, toggleLocale, useLocale } from './i18n';
-import { useIsPhone } from './phoneLayout';
+import { toggleLocale, useLocale } from './i18n';
+import { useIsLandscapePhone, useIsPhone } from './phoneLayout';
+import { draftDuration, useMotionTiming } from './motion';
+import { useRoundPlayback } from './useRoundPlayback';
 import { signInWithGoogle, signOutGoogle, subscribeAuth } from './firebase/client';
 import {
   subscribeUserSaves,
@@ -63,6 +66,8 @@ import { FactoryArea, type SelectedDraft } from './components/FactoryArea';
 import { PlayerBoard } from './components/PlayerBoard';
 import { OpponentStrip } from './components/OpponentStrip';
 import { TutorialBanner } from './components/TutorialBanner';
+import { TurnBar } from './components/TurnBar';
+import { TileFlights, spots } from './components/TileFlights';
 import { RoundRecapModal } from './components/RoundRecapModal';
 import { FinalScoreModal } from './components/FinalScoreModal';
 import { RulesModal } from './components/RulesModal';
@@ -74,12 +79,13 @@ import { OnlineLobbyModal } from './components/OnlineLobbyModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { ReplayModal } from './components/ReplayModal';
 import { ReplaceGameModal } from './components/ReplaceGameModal';
-import { AzulejoTile } from './components/AzulejoTile';
 
 export const App: React.FC = () => {
   const locale = useLocale();
   const pt = locale === 'pt-BR';
-  const isPhone = useIsPhone();
+  const isLandscapePhone = useIsLandscapePhone();
+  const isPhone = useIsPhone() || isLandscapePhone;
+  const motionTiming = useMotionTiming();
   const prefs = usePreferences();
 
   // Initial deep-link check (?table=ABCDEF)
@@ -127,6 +133,7 @@ export const App: React.FC = () => {
   const [newAchievements, setNewAchievements] = useState<AchievementDef[]>([]);
   const [selected, setSelected] = useState<SelectedDraft | null>(null);
   const [requestedViewingIndex, setViewingIndex] = useState<number>(0);
+  const [isLanding, setIsLanding] = useState(false);
   const [showCoachMove, setShowCoachMove] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [pendingStart, setPendingStart] = useState<GameState | null>(null);
@@ -238,6 +245,9 @@ export const App: React.FC = () => {
     [activeRoom]
   );
   const state: GameState | null = isOnlineGame ? onlineState : localBundle?.state ?? null;
+  // What the table shows: the end-of-round scoring plays on it before the recap opens
+  const { shown, frame: playbackFrame, skip: skipPlayback } = useRoundPlayback(state, motionTiming);
+  const isScoring = playbackFrame !== null;
   // The requested seat can outlive its game when switching to a table with fewer players
   const viewingIndex = state?.players[requestedViewingIndex]
     ? requestedViewingIndex
@@ -271,15 +281,39 @@ export const App: React.FC = () => {
 
   // Keep viewing player synced with active turn in local games (or own seat in online games)
   useEffect(() => {
-    if (!state) return;
+    if (!state || isScoring) return;
     if (isOnlineGame && activeRoom && user) {
       const mySeat = activeRoom.owners.indexOf(user.uid);
       if (isRoomMyTurn(activeRoom, user.uid)) setViewingIndex(activeRoom.turn);
       else if (mySeat >= 0) setViewingIndex(mySeat);
     } else if (!state.players[state.activePlayerIndex]?.isAI) {
-      setViewingIndex(state.activePlayerIndex);
+      // Let the tiles land before the board switches to the next player
+      const landing =
+        motionTiming && state.lastAction && !state.awaitingHandoff
+          ? draftDuration(motionTiming, state.lastAction.count)
+          : 0;
+      const next = state.activePlayerIndex;
+      setIsLanding(landing > 0);
+      const timer = window.setTimeout(() => {
+        setViewingIndex(next);
+        setIsLanding(false);
+      }, landing);
+      return () => {
+        window.clearTimeout(timer);
+        setIsLanding(false);
+      };
     }
-  }, [state?.activePlayerIndex, state?.round, isOnlineGame, activeRoom?.turn, user?.uid]);
+  }, [state?.activePlayerIndex, state?.round, isOnlineGame, activeRoom?.turn, user?.uid, isScoring]);
+
+  // Sound for each step of the end-of-round scoring
+  useEffect(() => {
+    if (!playbackFrame) return;
+    if (playbackFrame.kind === 'tiles') {
+      soundFx.playWallScore(Math.max(...playbackFrame.placements.map((pl) => pl.points)));
+    } else if (playbackFrame.kind === 'floor') {
+      soundFx.playFloorDrop();
+    }
+  }, [playbackFrame]);
 
   // Record finished match & open Final Score Modal once (for online games, only after opponent confirmation!)
   useEffect(() => {
@@ -342,17 +376,21 @@ export const App: React.FC = () => {
     const delay = prefs.motion === 'off' ? 120 : prefs.motion === 'fast' ? 320 : 720;
 
     if (state.phase === 'drafting') {
-      const timer = window.setTimeout(() => {
-        const move = chooseAIMove(state, active.aiDifficulty ?? 'artisan');
-        if (!move) return;
+      // Think during the pause before the move, so a longer thought does not add to it
+      let current = true;
+      const pause = new Promise((resolve) => window.setTimeout(resolve, delay));
+      void Promise.all([thinkOfMove(state, active.aiDifficulty ?? 'artisan'), pause]).then(([move]) => {
+        if (!current || !move) return;
         const next = applyDraftMove(state, move);
         setLocalBundle((prev) =>
           prev ? { state: next, history: prev.history, replay: recordAction(prev.replay, state, next) } : null
         );
         if (move.target.kind === 'floor') soundFx.playFloorDrop();
         else soundFx.playTilePlace(2);
-      }, delay);
-      return () => window.clearTimeout(timer);
+      });
+      return () => {
+        current = false;
+      };
     }
 
     if (state.phase === 'wall_choice' && state.pendingWallChoice) {
@@ -504,10 +542,18 @@ export const App: React.FC = () => {
   }, [state, isOnlineGame, activeRoom, user]);
 
   // Coach suggestion for active human player
-  const coachAdvice = useMemo(() => {
-    if (!state || !state.coachEnabled || !canInteractNow || state.phase !== 'drafting') return null;
-    return getCoachSuggestion(state);
-  }, [state, canInteractNow]);
+  const coachActive = Boolean(state?.coachEnabled && canInteractNow && state.phase === 'drafting');
+  const [coachThought, setCoachThought] = useState<{ state: GameState; advice: CoachAdvice | null } | null>(null);
+  useEffect(() => {
+    if (!state || !coachActive) return;
+    let current = true;
+    void thinkOfAdvice(state).then((advice) => current && setCoachThought({ state, advice }));
+    return () => {
+      current = false;
+    };
+  }, [state, coachActive]);
+  // Advice for an earlier position must never show on the current one
+  const coachAdvice = coachActive && coachThought?.state === state ? coachThought.advice : null;
 
   const handleSelectTile = (draft: SelectedDraft | null) => {
     setSelected(draft);
@@ -526,7 +572,7 @@ export const App: React.FC = () => {
     });
     if (next === state) return;
 
-    if (next.phase === 'round_recap') {
+    if (next.phase === 'round_recap' && !motionTiming) {
       soundFx.playWallScore(4);
     } else if (target.kind === 'floor') {
       soundFx.playFloorDrop();
@@ -570,7 +616,7 @@ export const App: React.FC = () => {
       : listReplays().find((r) => r.gameId === state.gameId) ?? null;
   }, [state?.phase, state?.gameId, finishedReplay]);
 
-  const canUndo = !isOnlineGame && Boolean(localBundle && localBundle.history.length > 0);
+  const canUndo = !isOnlineGame && !isScoring && Boolean(localBundle && localBundle.history.length > 0);
 
   // Away stand-in controls for Online Tables
   const showStandIn = Boolean(
@@ -596,10 +642,89 @@ export const App: React.FC = () => {
     );
   };
 
+  // Player cards and online table buttons
+  const statusRow = state && shown && (
+    <div className="flex items-center justify-between gap-2 flex-wrap">
+      <OpponentStrip
+        state={shown}
+        compact={isPhone}
+        viewingIndex={viewingIndex}
+        onSelectPlayer={(idx) => setViewingIndex(idx)}
+      />
+
+      <div className="flex items-center gap-2 flex-wrap empty:hidden">
+        {showStandIn && activeRoom && (
+          <button
+            type="button"
+            onClick={() => runRoomAction(standInForAwayPlayer(activeRoom.code))}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+            style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+          >
+            {pt ? 'Jogar no lugar do jogador ausente' : 'Stand in for away player'}
+          </button>
+        )}
+        {showReclaim && activeRoom && (
+          <button
+            type="button"
+            onClick={() => runRoomAction(reclaimOwnSeat(activeRoom.code))}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+            style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+          >
+            {pt ? 'Retomar meu lugar' : 'Reclaim my seat'}
+          </button>
+        )}
+        {isOnlineGame && activeRoom && user && canConfirmMatchEnd(activeRoom, user.uid) && (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => runRoomAction(resolveOnlineMatchEnd(activeRoom.code, true))}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer bg-emerald-500 text-slate-950"
+            >
+              ✓ {pt ? 'Confirmar Fim da Partida' : 'Confirm Match Result'}
+            </button>
+            {canDispute && (
+              <button
+                type="button"
+                onClick={() => runRoomAction(resolveOnlineMatchEnd(activeRoom.code, false))}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-rose-400/50 text-rose-300 cursor-pointer"
+              >
+                {pt ? 'Contestar' : 'Dispute'}
+              </button>
+            )}
+          </div>
+        )}
+        {canFinalize && activeRoom && (
+          <button
+            type="button"
+            onClick={() => runRoomAction(resolveOnlineMatchEnd(activeRoom.code, true))}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer bg-emerald-500 text-slate-950"
+          >
+            ✓ {pt ? 'Ninguém respondeu — Encerrar Partida' : 'No answer — Finish Match'}
+          </button>
+        )}
+        {isOnlineGame && activeRoom?.status === 'pending_over' && user && !canFinalize && !canConfirmMatchEnd(activeRoom, user.uid) && (
+          <span className="text-xs font-semibold px-3 py-1.5 rounded-xl" style={{ background: 'var(--bg-surface-alt)', color: 'var(--text-secondary)' }}>
+            ⏳ {pt ? 'Aguardando outro jogador confirmar o placar…' : 'Waiting for another player to confirm final scores…'}
+          </span>
+        )}
+        {state.phase === 'game_over' && (!isOnlineGame || activeRoom?.status === 'over') && (
+          <button
+            type="button"
+            onClick={() => setFinalModalOpen(true)}
+            className="px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+            style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+          >
+            🏆 {pt ? 'Ver Placar Final' : 'View Final Scores'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
   // Render Home Screen or Active Game
   return (
     <div className="min-h-[100dvh] flex flex-col">
-      {screen === 'home' || !state ? (
+      {screen === 'home' || !state || !shown ? (
         <HomePage
           activeGame={localBundle?.state ?? null}
           user={user}
@@ -623,14 +748,14 @@ export const App: React.FC = () => {
         <>
           {/* Compact Adaptive Top Bar */}
           <header
-            className="sticky top-0 z-30 border-b backdrop-blur-md px-3 sm:px-5 py-2"
+            className={`sticky top-0 z-30 border-b backdrop-blur-md ${isPhone ? 'px-2' : 'px-3 sm:px-5 py-2'}`}
             style={{
               background: 'color-mix(in srgb, var(--bg-surface) 90%, transparent)',
               borderColor: 'var(--border-subtle)',
-              paddingTop: 'max(0.5rem, env(safe-area-inset-top, 0px))',
+              paddingTop: isPhone ? 'env(safe-area-inset-top, 0px)' : 'max(0.5rem, env(safe-area-inset-top, 0px))',
             }}
           >
-            <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 flex-wrap">
+            <div className={`max-w-7xl mx-auto flex items-center justify-between gap-2 ${isPhone ? 'min-h-12' : 'flex-wrap'}`}>
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
@@ -639,7 +764,7 @@ export const App: React.FC = () => {
                   style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
                   aria-label={pt ? 'Voltar ao Início' : 'Back to Home'}
                 >
-                  ← {pt ? 'Início' : 'Home'}
+                  ←{isPhone ? '' : pt ? ' Início' : ' Home'}
                 </button>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -665,6 +790,16 @@ export const App: React.FC = () => {
                       </button>
                     )}
                   </div>
+                  {isPhone && (
+                    <div className="text-[11px] whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>
+                      <span data-spot={spots.bag} title={pt ? 'Azulejos restantes na sacola' : 'Tiles remaining in the bag'}>
+                        🎒 {shown.bag.length}
+                      </span>{' '}
+                      <span title={pt ? 'Azulejos descartados na tampa da caixa' : 'Discarded tiles in the box lid'}>
+                        📦 {shown.lid.length}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -744,82 +879,14 @@ export const App: React.FC = () => {
           </header>
 
           {/* Main Tabletop Area */}
-          <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 py-3 sm:py-5 pb-24 lg:pb-8 space-y-3 sm:space-y-4">
-            {/* Turn & Online Status Banner */}
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <OpponentStrip
-                state={state}
-                viewingIndex={viewingIndex}
-                onSelectPlayer={(idx) => setViewingIndex(idx)}
-              />
-
-              <div className="flex items-center gap-2">
-                {showStandIn && activeRoom && (
-                  <button
-                    type="button"
-                    onClick={() => runRoomAction(standInForAwayPlayer(activeRoom.code))}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
-                    style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
-                  >
-                    {pt ? 'Jogar no lugar do jogador ausente' : 'Stand in for away player'}
-                  </button>
-                )}
-                {showReclaim && activeRoom && (
-                  <button
-                    type="button"
-                    onClick={() => runRoomAction(reclaimOwnSeat(activeRoom.code))}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
-                    style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
-                  >
-                    {pt ? 'Retomar meu lugar' : 'Reclaim my seat'}
-                  </button>
-                )}
-                {isOnlineGame && activeRoom && user && canConfirmMatchEnd(activeRoom, user.uid) && (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => runRoomAction(resolveOnlineMatchEnd(activeRoom.code, true))}
-                      className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer bg-emerald-500 text-slate-950"
-                    >
-                      ✓ {pt ? 'Confirmar Fim da Partida' : 'Confirm Match Result'}
-                    </button>
-                    {canDispute && (
-                      <button
-                        type="button"
-                        onClick={() => runRoomAction(resolveOnlineMatchEnd(activeRoom.code, false))}
-                        className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-rose-400/50 text-rose-300 cursor-pointer"
-                      >
-                        {pt ? 'Contestar' : 'Dispute'}
-                      </button>
-                    )}
-                  </div>
-                )}
-                {canFinalize && activeRoom && (
-                  <button
-                    type="button"
-                    onClick={() => runRoomAction(resolveOnlineMatchEnd(activeRoom.code, true))}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer bg-emerald-500 text-slate-950"
-                  >
-                    ✓ {pt ? 'Ninguém respondeu — Encerrar Partida' : 'No answer — Finish Match'}
-                  </button>
-                )}
-                {isOnlineGame && activeRoom?.status === 'pending_over' && user && !canFinalize && !canConfirmMatchEnd(activeRoom, user.uid) && (
-                  <span className="text-xs font-semibold px-3 py-1.5 rounded-xl" style={{ background: 'var(--bg-surface-alt)', color: 'var(--text-secondary)' }}>
-                    ⏳ {pt ? 'Aguardando outro jogador confirmar o placar…' : 'Waiting for another player to confirm final scores…'}
-                  </span>
-                )}
-                {state.phase === 'game_over' && (!isOnlineGame || activeRoom?.status === 'over') && (
-                  <button
-                    type="button"
-                    onClick={() => setFinalModalOpen(true)}
-                    className="px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
-                    style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
-                  >
-                    🏆 {pt ? 'Ver Placar Final' : 'View Final Scores'}
-                  </button>
-                )}
-              </div>
-            </div>
+          <main
+            className={`flex-1 w-full max-w-7xl mx-auto ${
+              isPhone ? 'phone-table flex flex-col gap-1.5' : 'px-3 sm:px-5 py-3 sm:py-5 pb-8 space-y-3 sm:space-y-4'
+            }`}
+            onPointerDown={isScoring ? skipPlayback : undefined}
+          >
+            <TileFlights state={shown} frame={playbackFrame} timing={motionTiming} />
+            {!isLandscapePhone && statusRow}
 
             {isOnlineGame && activeRoom && tableWarnings.some((w) => w.uid !== user?.uid) && (
               <div
@@ -848,6 +915,7 @@ export const App: React.FC = () => {
               <TutorialBanner
                 state={state}
                 hasSelection={selected !== null}
+                compact={isPhone}
                 onDismiss={() =>
                   setLocalBundle((prev) =>
                     prev ? { ...prev, state: { ...prev.state, tutorialActive: false } } : null
@@ -878,11 +946,20 @@ export const App: React.FC = () => {
               </div>
             ) : (
               /* Core 2-Column Desktop / Stacked Mobile Tabletop Grid */
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+              <div
+                className={
+                  isLandscapePhone
+                    ? 'flex-1 grid grid-cols-2 gap-2'
+                    : isPhone
+                      ? 'flex-1 flex flex-col gap-1.5'
+                      : 'grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start'
+                }
+              >
                 {/* Left Column: Factories + Center + Coach + Action Log */}
-                <div className="lg:col-span-5 space-y-4">
+                <div className={isPhone ? 'flex-1 flex flex-col gap-1.5' : 'lg:col-span-5 space-y-4'}>
+                  {isLandscapePhone && statusRow}
                   <FactoryArea
-                    state={state}
+                    state={shown}
                     interactive={canInteractNow && state.phase === 'drafting'}
                     selected={selected}
                     coachHighlight={
@@ -895,7 +972,7 @@ export const App: React.FC = () => {
                   />
 
                   {/* Coach Hint Card */}
-                  {coachAdvice && (
+                  {coachActive && !isPhone && (
                     <div
                       className="surface-card rounded-2xl p-3.5 space-y-2"
                       style={{ borderColor: showCoachMove ? 'var(--border-strong)' : 'var(--border-subtle)' }}
@@ -921,7 +998,7 @@ export const App: React.FC = () => {
                       </div>
                       {showCoachMove ? (
                         <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                          {pt ? coachAdvice.reasonPt : coachAdvice.reasonEn}
+                          {coachAdvice ? (pt ? coachAdvice.reasonPt : coachAdvice.reasonEn) : pt ? 'Pensando…' : 'Thinking…'}
                         </p>
                       ) : (
                         <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -938,7 +1015,7 @@ export const App: React.FC = () => {
                   )}
 
                   {/* Chronological Action Log (Desktop & Tablet) */}
-                  <div className="surface-card rounded-2xl p-3.5 hidden sm:block">
+                  <div className={`surface-card rounded-2xl p-3.5 ${isPhone ? 'hidden' : ''}`}>
                     <h2 className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>
                       {pt ? 'Registro da Partida' : 'Table Log'}
                     </h2>
@@ -954,47 +1031,31 @@ export const App: React.FC = () => {
                 </div>
 
                 {/* Right Column: Active / Inspected Player Board */}
-                <div className="lg:col-span-7 space-y-3">
-                  {/* Indicator if inspecting an opponent */}
-                  {viewingIndex !== state.activePlayerIndex && state.phase === 'drafting' && (
-                    <div
-                      className="rounded-xl px-3.5 py-2 border flex items-center justify-between gap-2 text-xs"
-                      style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}
-                    >
-                      <span style={{ color: 'var(--text-secondary)' }}>
-                        👀 {pt ? `Vendo o tabuleiro de ${state.players[viewingIndex].name}` : `Inspecting ${state.players[viewingIndex].name}'s board`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setViewingIndex(state.activePlayerIndex)}
-                        className="font-bold underline cursor-pointer"
-                        style={{ color: 'var(--accent-primary)' }}
-                      >
-                        {pt ? 'Voltar ao turno atual' : 'Back to active turn'}
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Waiting on AI or Online Opponent banner */}
-                  {state.phase === 'drafting' && !canInteractNow && (
-                    <div
-                      className="rounded-xl px-3.5 py-2 border text-xs font-semibold flex items-center gap-2"
-                      style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-                    >
-                      <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
-                      {state.players[state.activePlayerIndex].isAI
-                        ? pt
-                          ? `${state.players[state.activePlayerIndex].name} está escolhendo azulejos…`
-                          : `${state.players[state.activePlayerIndex].name} is choosing tiles…`
-                        : pt
-                          ? `Aguardando a jogada de ${state.players[state.activePlayerIndex].name}…`
-                          : `Waiting for ${state.players[state.activePlayerIndex].name}'s turn…`}
-                    </div>
+                <div className={isPhone ? 'flex flex-col gap-1.5' : 'lg:col-span-7 space-y-3'}>
+                  {state.phase !== 'game_over' && !(isPhone && state.tutorialActive) && (
+                    <TurnBar
+                      state={state}
+                      canInteract={canInteractNow}
+                      viewingIndex={viewingIndex}
+                      landing={isLanding}
+                      selected={selected}
+                      coach={
+                        isPhone && coachActive
+                          ? {
+                              advice: coachAdvice,
+                              revealed: showCoachMove,
+                              onToggle: () => setShowCoachMove((v) => !v),
+                            }
+                          : null
+                      }
+                      onCancelSelection={() => setSelected(null)}
+                      onViewActive={() => setViewingIndex(state.activePlayerIndex)}
+                    />
                   )}
 
                   <PlayerBoard
-                    state={state}
-                    player={state.players[viewingIndex] ?? state.players[0]}
+                    state={shown}
+                    player={shown.players[viewingIndex] ?? shown.players[0]}
                     playerIndex={viewingIndex}
                     isActiveTurn={viewingIndex === state.activePlayerIndex && state.phase === 'drafting'}
                     interactive={canInteractNow && viewingIndex === state.activePlayerIndex && state.phase === 'drafting'}
@@ -1009,45 +1070,14 @@ export const App: React.FC = () => {
             )}
           </main>
 
-          {/* Sticky Bottom Selection Dock (Phone & Tablet ergonomics with safe-area padding) */}
-          {selected && canInteractNow && state.phase === 'drafting' && (
-            <div
-              className="fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-md py-2.5 safe-bottom-bar shadow-2xl lg:hidden"
-              style={{
-                background: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
-                borderColor: 'var(--border-strong)',
-              }}
-            >
-              <div className="max-w-xl mx-auto flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <AzulejoTile color={selected.color} size="sm" />
-                  <div className="text-xs leading-tight min-w-0">
-                    <div className="font-bold truncate" style={{ color: 'var(--text-primary)' }}>
-                      {selected.count} × {TILE_LABELS[locale][selected.color]}
-                    </div>
-                    <div className="truncate" style={{ color: 'var(--text-muted)' }}>
-                      {pt ? 'Toque em uma Linha ou no Chão' : 'Tap a Pattern Line or Floor'}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelected(null)}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer shrink-0"
-                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-                >
-                  {pt ? 'Cancelar' : 'Cancel'}
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* Round Recap Modal */}
-          <RoundRecapModal
-            state={state}
-            canContinue={!isOnlineGame || canInteractNow}
-            onContinue={handleContinueRecap}
-          />
+          {!isScoring && (
+            <RoundRecapModal
+              state={state}
+              canContinue={!isOnlineGame || canInteractNow}
+              onContinue={handleContinueRecap}
+            />
+          )}
 
           {/* Final Score Modal */}
           <FinalScoreModal

@@ -1,7 +1,7 @@
 import type { DraftMove, GameState } from '../types/game';
-import { evaluateMove, getCoachSuggestion } from './ai';
+import { getCoachSuggestion } from './ai';
 import { applyDraftMove, applyWallColumnChoice, continueFromRoundRecap } from './gameReducer';
-import { getLegalDraftMoves } from './rules';
+import { rankMoves, type SearchLimits } from './search';
 
 export type ReplayAction =
   | { kind: 'draft'; move: DraftMove }
@@ -33,9 +33,9 @@ export interface MissedMove {
 export interface ReplayReview {
   /** Drafting turns the player took. */
   turns: number;
-  /** Turns where the played move was rated as highly as the Coach's own pick. */
-  matched: number;
-  /** The turn that fell furthest short of the Coach's pick, or null when none fell clearly short. */
+  /** Turns where no other move was clearly better. */
+  strong: number;
+  /** The turn that gave up the most against the Coach's pick, or null when none clearly did. */
   missed: MissedMove | null;
 }
 
@@ -121,39 +121,54 @@ export function buildReplaySteps(log: ReplayLog): ReplayStep[] | null {
   return steps.length > 0 ? steps : null;
 }
 
-/** Smallest rating gap worth calling a missed move. Below this the two moves are about as good. */
-const CLEAR_GAP = 1.5;
+/** Smallest gap, in points of expected final lead, worth calling a missed move. Closer ones are too close to call. */
+const CLEAR_GAP = 2;
 
-/** Compare each of the player's drafts with the Coach's pick, using the Master AI's move ratings. */
+/** A whole match is rated at once, so each turn gets a shorter look than the Master takes over a move. */
+const REVIEW_LIMITS: SearchLimits = { maxNodes: 12_000, maxMs: 120 };
+
+/** What a move does, ignoring which of several identical factories it takes from. */
+function moveKey(state: GameState, { source, color, target }: DraftMove): string {
+  const tiles = source.kind === 'factory' ? [...state.factories[source.index]].sort().join() : 'center';
+  return `${tiles}/${color}/${target.kind === 'line' ? target.row : 'floor'}`;
+}
+
+/** Rate every draft the player made by looking ahead. Takes a second or more, so the app runs it in a worker. */
 export function reviewReplay(steps: ReplayStep[], myIndex: number): ReplayReview {
   let turns = 0;
-  let matched = 0;
-  let worst: { stepIndex: number; gap: number } | null = null;
+  let misses = 0;
+  let missed: MissedMove | null = null;
+  let biggestGain = 0;
 
   steps.forEach(({ before, action }, stepIndex) => {
     if (action.kind !== 'draft' || before.activePlayerIndex !== myIndex) return;
     turns++;
-    const rate = (move: DraftMove) => evaluateMove(before, myIndex, move, 'master');
-    const gap = Math.max(...getLegalDraftMoves(before).map(rate)) - rate(action.move);
-    if (gap <= 0) matched++;
-    if (gap >= CLEAR_GAP && (!worst || gap > worst.gap)) worst = { stepIndex, gap };
-  });
+    const ranked = rankMoves(before, REVIEW_LIMITS);
+    // Best first, so keep the first score of moves that come to the same thing
+    const scores = new Map<string, number>();
+    for (const { move, score } of ranked) {
+      const key = moveKey(before, move);
+      if (!scores.has(key)) scores.set(key, score);
+    }
+    const playedScore = scores.get(moveKey(before, action.move))!;
+    if (ranked[0].score - playedScore < CLEAR_GAP) return;
 
-  const found = worst as { stepIndex: number; gap: number } | null;
-  if (!found) return { turns, matched, missed: null };
-  const { before, action } = steps[found.stepIndex];
-  const coach = getCoachSuggestion(before);
-  if (!coach || action.kind !== 'draft') return { turns, matched, missed: null };
-  return {
-    turns,
-    matched,
-    missed: {
-      stepIndex: found.stepIndex,
+    // The Coach looks further ahead. It is only a miss if both agree that the Coach's move was clearly better
+    const coach = getCoachSuggestion(before);
+    const gain = coach ? scores.get(moveKey(before, coach.move))! - playedScore : 0;
+    if (!coach || gain < CLEAR_GAP) return;
+    misses++;
+    if (gain <= biggestGain) return;
+    biggestGain = gain;
+    missed = {
+      stepIndex,
       round: before.round,
       played: action.move,
       better: coach.move,
       reasonEn: coach.reasonEn,
       reasonPt: coach.reasonPt,
-    },
-  };
+    };
+  });
+
+  return { turns, strong: turns - misses, missed };
 }
