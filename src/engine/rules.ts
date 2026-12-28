@@ -9,15 +9,12 @@ import type {
   WallVariant,
 } from '../types/game';
 import {
-  BONUS_COMPLETE_COL,
-  BONUS_COMPLETE_COLOR,
-  BONUS_COMPLETE_ROW,
-  FLOOR_PENALTIES,
   MAX_FLOOR_SLOTS,
   STANDARD_WALL,
   TILE_COLORS,
   WALL_SIZE,
 } from './constants';
+import { getBoard, getPrintedColor } from './boards';
 
 export function getStandardWallCol(row: number, color: TileColor): number {
   return STANDARD_WALL[row].indexOf(color);
@@ -34,11 +31,13 @@ export function getLegalWallCols(
     const col = getStandardWallCol(row, color);
     return col >= 0 && wall[row][col] === null ? [col] : [];
   }
-  // Gray Variant side: row cannot already have this color, column cannot already have this color
+  // Free placement: no color repeats in a row or column, and printed spaces only take their own color
   if (wall[row].includes(color)) return [];
   const cols: number[] = [];
   for (let c = 0; c < WALL_SIZE; c++) {
     if (wall[row][c] !== null) continue;
+    const printed = getPrintedColor(variant, row, c);
+    if (printed !== null && printed !== color) continue;
     let colHasColor = false;
     for (let r = 0; r < WALL_SIZE; r++) {
       if (wall[r][c] === color) {
@@ -77,14 +76,16 @@ export function checkPatternLineLegality(
 }
 
 /**
- * Exact official Azul adjacency scoring when placing a tile at (row, col) on `wall`.
+ * Exact official Azul adjacency scoring when placing a tile at (row, col) on `wall`,
+ * doubled on the printed spaces of the Crystal Mosaic x2 board.
  * Assumes `wall[row][col]` is now occupied (or counts it as placed).
  */
 export function scoreWallPlacement(
   wall: (TileColor | null)[][],
   row: number,
-  col: number
-): { horizontalRun: number; verticalRun: number; points: number } {
+  col: number,
+  variant: WallVariant
+): { horizontalRun: number; verticalRun: number; points: number; doubled: boolean } {
   let left = 0;
   for (let c = col - 1; c >= 0 && wall[row][c] !== null; c--) left++;
   let right = 0;
@@ -106,15 +107,19 @@ export function scoreWallPlacement(
     points = verticalRun;
   }
 
-  return { horizontalRun, verticalRun, points };
+  const { printedMultiplier } = getBoard(variant);
+  const doubled = printedMultiplier === 2 && getPrintedColor(variant, row, col) !== null;
+
+  return { horizontalRun, verticalRun, points: doubled ? points * 2 : points, doubled };
 }
 
 /** Total floor penalty (returned as a positive integer to subtract from score). */
-export function calculateFloorPenalty(floorLength: number): number {
+export function calculateFloorPenalty(floorLength: number, variant: WallVariant): number {
   const count = Math.min(Math.max(0, floorLength), MAX_FLOOR_SLOTS);
+  const { floorPenalties } = getBoard(variant);
   let total = 0;
   for (let i = 0; i < count; i++) {
-    total += Math.abs(FLOOR_PENALTIES[i]);
+    total += Math.abs(floorPenalties[i]);
   }
   return total;
 }
@@ -143,7 +148,7 @@ export function previewDraftMove(state: GameState, playerIndex: number, move: Dr
   const tileCount = countTilesInSource(state, move.source, move.color);
   const takesFirstMarker = move.source.kind === 'center' && state.centerHasFirstMarker;
   const currentFloorLen = player.floor.length;
-  const currentPenalty = calculateFloorPenalty(currentFloorLen);
+  const currentPenalty = calculateFloorPenalty(currentFloorLen, state.variant);
 
   if (tileCount === 0) {
     return {
@@ -163,7 +168,7 @@ export function previewDraftMove(state: GameState, playerIndex: number, move: Dr
     const incomingFloor = tileCount + (takesFirstMarker ? 1 : 0);
     const addedFloor = Math.min(incomingFloor, MAX_FLOOR_SLOTS - currentFloorLen);
     const discardedOverflow = Math.max(0, incomingFloor - addedFloor);
-    const nextPenalty = calculateFloorPenalty(currentFloorLen + addedFloor);
+    const nextPenalty = calculateFloorPenalty(currentFloorLen + addedFloor, state.variant);
     return {
       tileCount,
       placedOnLine: 0,
@@ -201,7 +206,7 @@ export function previewDraftMove(state: GameState, playerIndex: number, move: Dr
   const incomingFloor = overflowTiles + (takesFirstMarker ? 1 : 0);
   const addedFloor = Math.min(incomingFloor, MAX_FLOOR_SLOTS - currentFloorLen);
   const discardedOverflow = Math.max(0, incomingFloor - addedFloor);
-  const nextPenalty = calculateFloorPenalty(currentFloorLen + addedFloor);
+  const nextPenalty = calculateFloorPenalty(currentFloorLen + addedFloor, state.variant);
   const completesLine = line.count + placedOnLine === line.capacity;
 
   let estimatedWallPoints = 0;
@@ -219,7 +224,7 @@ export function previewDraftMove(state: GameState, playerIndex: number, move: Dr
     }
     const cols = getLegalWallCols(simWall, state.variant, row, move.color);
     if (cols.length > 0) {
-      estimatedWallPoints = Math.max(...cols.map((c) => scoreWallPlacement(simWall, row, c).points));
+      estimatedWallPoints = Math.max(...cols.map((c) => scoreWallPlacement(simWall, row, c, state.variant).points));
     }
   }
 
@@ -308,13 +313,18 @@ export function hasCompletedAnyRow(wall: (TileColor | null)[][]): boolean {
   return countCompletedRows(wall) > 0;
 }
 
-export function calculateFinalBonuses(player: PlayerState, playerIndex: number): FinalBonusBreakdown {
+export function calculateFinalBonuses(
+  player: PlayerState,
+  playerIndex: number,
+  variant: WallVariant
+): FinalBonusBreakdown {
+  const board = getBoard(variant);
   const completedRows = countCompletedRows(player.wall);
   const completedCols = countCompletedCols(player.wall);
   const completedColors = getCompletedColors(player.wall);
-  const rowBonus = completedRows * BONUS_COMPLETE_ROW;
-  const colBonus = completedCols * BONUS_COMPLETE_COL;
-  const colorBonus = completedColors.length * BONUS_COMPLETE_COLOR;
+  const rowBonus = completedRows * board.rowBonus;
+  const colBonus = completedCols * board.colBonus;
+  const colorBonus = completedColors.length * board.colorBonus;
   return {
     playerIndex,
     wallScore: player.score,

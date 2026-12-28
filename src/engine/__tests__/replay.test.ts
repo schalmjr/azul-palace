@@ -39,6 +39,8 @@ describe('match replay', () => {
     [1, 'standard'],
     [2, 'variant'],
     [3, 'variant'],
+    [4, 'crystal_double'],
+    [5, 'crystal_bonus'],
   ] as const)('rebuilds every board of match %i (%s)', (seed, variant) => {
     const { states, log } = playMatch(seed, variant);
     const steps = buildReplaySteps(JSON.parse(JSON.stringify(log)) as ReplayLog)!;

@@ -10,7 +10,8 @@ import {
   type OnlineRoom,
 } from '../firebase/rooms';
 import { getStandaloneUrl, isEmbeddedFrame } from '../firebase/client';
-import { useLocale } from '../i18n';
+import { WALL_VARIANTS } from '../engine/boards';
+import { useLocale, WALL_LABELS } from '../i18n';
 import { ModalDialog } from './ModalDialog';
 
 interface OnlineLobbyModalProps {
@@ -182,13 +183,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
                     {formatRoomCode(activeRoom.code)}
                   </div>
                   <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {activeRoom.variant === 'variant'
-                      ? pt
-                        ? 'Parede Cinza (Variante)'
-                        : 'Gray Artisan Wall (Variant)'
-                      : pt
-                        ? 'Parede Padrão (Clássico)'
-                        : 'Standard Wall (Classic)'}
+                    {WALL_LABELS[pt ? 'pt-BR' : 'en'][activeRoom.variant].name}
                   </div>
                 </div>
                 <button
@@ -276,8 +271,11 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
                 className="w-full px-2.5 py-2 rounded-lg border text-xs"
                 style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
               >
-                <option value="standard">{pt ? 'Parede Padrão (Clássico)' : 'Standard Wall (Classic)'}</option>
-                <option value="variant">{pt ? 'Parede Cinza (Variante)' : 'Gray Artisan Wall (Variant)'}</option>
+                {WALL_VARIANTS.map((v) => (
+                  <option key={v} value={v}>
+                    {WALL_LABELS[pt ? 'pt-BR' : 'en'][v].name}
+                  </option>
+                ))}
               </select>
               <button
                 type="button"

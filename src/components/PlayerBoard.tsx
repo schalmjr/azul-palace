@@ -1,6 +1,7 @@
 import React from 'react';
 import type { DraftTarget, GameState, PlayerState } from '../types/game';
-import { FLOOR_PENALTIES, STANDARD_WALL, WALL_SIZE } from '../engine/constants';
+import { getBoard, getPrintedColor, isCrystalVariant } from '../engine/boards';
+import { WALL_SIZE } from '../engine/constants';
 import { previewDraftMove, scoreWallPlacement } from '../engine/rules';
 import { useLocale } from '../i18n';
 import { AzulejoTile } from './AzulejoTile';
@@ -48,6 +49,7 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
 }) => {
   const locale = useLocale();
   const pt = locale === 'pt-BR';
+  const board = getBoard(state.variant);
   const wallChoice =
     state.phase === 'wall_choice' && state.pendingWallChoice?.playerIndex === playerIndex
       ? state.pendingWallChoice
@@ -126,8 +128,8 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
         >
           <span>
             {pt
-              ? `Parede Cinza: escolha uma coluna destacada na Linha ${wallChoice.row + 1} para seu azulejo!`
-              : `Gray Wall: pick a highlighted column in Row ${wallChoice.row + 1} for your tile!`}
+              ? `${isCrystalVariant(state.variant) ? 'Mosaico de Cristal' : 'Parede Cinza'}: escolha uma coluna destacada na Linha ${wallChoice.row + 1} para seu azulejo!`
+              : `${isCrystalVariant(state.variant) ? 'Crystal Mosaic' : 'Gray Wall'}: pick a highlighted column in Row ${wallChoice.row + 1} for your tile!`}
           </span>
           <AzulejoTile color={wallChoice.color} size="sm" />
         </div>
@@ -288,11 +290,12 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
             <div key={row} className="board-fit-row board-fit-slots border border-transparent">
               {Array.from({ length: WALL_SIZE }, (_, col) => {
                 const placed = player.wall[row][col];
-                const guideColor = state.variant === 'standard' ? STANDARD_WALL[row][col] : null;
+                const guideColor = getPrintedColor(state.variant, row, col);
+                const doubles = guideColor !== null && board.printedMultiplier === 2;
                 const isChoiceTarget =
                   wallChoice !== null && wallChoice.row === row && wallChoice.legalCols.includes(col);
 
-                const choicePts = isChoiceTarget ? scoreWallPlacement(player.wall, row, col).points : 0;
+                const choicePts = isChoiceTarget ? scoreWallPlacement(player.wall, row, col, state.variant).points : 0;
 
                 if (isChoiceTarget && onChooseWallCol && wallChoice) {
                   return (
@@ -316,7 +319,7 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                   <div
                     key={col}
                     data-spot={spots.wall(playerIndex, row, col)}
-                    className="board-cell"
+                    className="relative board-cell"
                     style={{
                       background: 'var(--bg-slot)',
                       border: '1px solid var(--border-subtle)',
@@ -332,6 +335,11 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                         style={{ color: 'var(--text-muted)' }}
                       >
                         ✦
+                      </span>
+                    )}
+                    {doubles && (
+                      <span className="absolute -top-1.5 -right-1.5 text-[9px] font-bold leading-none px-1 py-0.5 rounded-full bg-amber-400 text-slate-950 shadow">
+                        ×2
                       </span>
                     )}
                   </div>
@@ -387,7 +395,7 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
         </div>
 
         <div className={`flex items-center ${compact ? 'gap-0.5' : 'gap-1.5'}`}>
-          {FLOOR_PENALTIES.map((pen, idx) => {
+          {board.floorPenalties.map((pen, idx) => {
             const item = player.floor[idx];
             return (
               <div key={idx} className="flex flex-col items-center gap-0.5 shrink-0">

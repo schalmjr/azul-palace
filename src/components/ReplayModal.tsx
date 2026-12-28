@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { DraftMove, DraftSource, GameState } from '../types/game';
-import { FLOOR_PENALTIES, STANDARD_WALL, TILE_COLORS } from '../engine/constants';
+import { getBoard, getPrintedColor } from '../engine/boards';
+import { TILE_COLORS } from '../engine/constants';
 import { buildReplaySteps, type ReplayReview, type ReplayStep } from '../engine/replay';
 import { previewDraftMove } from '../engine/rules';
 import type { SavedReplay } from '../engine/storage';
@@ -74,6 +75,7 @@ const ReplayBoard: React.FC<{
   wallPick: { row: number; col: number } | null;
 }> = ({ state, playerIndex, move, wallPick }) => {
   const player = state.players[playerIndex];
+  const board = getBoard(state.variant);
   const preview = move ? previewDraftMove(state, playerIndex, move) : null;
   const landingRow = move?.target.kind === 'line' ? move.target.row : -1;
   const floorAdds: (typeof player.floor)[number][] =
@@ -108,17 +110,23 @@ const ReplayBoard: React.FC<{
           {player.wall.map((cells, row) => (
             <div key={row} className="flex gap-1">
               {cells.map((tile, col) => {
-                const guide = state.variant === 'standard' ? STANDARD_WALL[row][col] : null;
+                const guide = getPrintedColor(state.variant, row, col);
+                const doubles = guide !== null && board.printedMultiplier === 2;
                 const picked = wallPick?.row === row && wallPick.col === col;
                 const color = tile ?? (picked ? player.patternLines[row].color : null);
                 return (
-                  <div key={col} className={`${CELL} ${picked ? 'ring-2 ring-amber-400' : ''}`} style={CELL_STYLE}>
+                  <div key={col} className={`relative ${CELL} ${picked ? 'ring-2 ring-amber-400' : ''}`} style={CELL_STYLE}>
                     {color ? (
                       <AzulejoTile color={color} size="xs" />
                     ) : guide ? (
                       <AzulejoTile color={guide} size="xs" ghost />
                     ) : (
                       <Empty />
+                    )}
+                    {doubles && (
+                      <span className="absolute -top-1 -right-1 text-[8px] font-bold leading-none px-0.5 py-px rounded-full bg-amber-400 text-slate-950">
+                        ×2
+                      </span>
                     )}
                   </div>
                 );
@@ -128,7 +136,7 @@ const ReplayBoard: React.FC<{
         </div>
       </div>
       <div className="flex items-end justify-center gap-1">
-        {FLOOR_PENALTIES.map((penalty, i) => {
+        {board.floorPenalties.map((penalty, i) => {
           const landing = i >= player.floor.length;
           const item = landing ? floorAdds[i - player.floor.length] : player.floor[i];
           return (

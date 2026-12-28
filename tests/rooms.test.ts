@@ -86,7 +86,7 @@ async function playToEnd(code: string) {
 
 // Full games are a few hundred emulator round trips
 describe('online tables under firestore.rules', { timeout: 60_000 }, () => {
-  it.each(['standard', 'variant'] as const)('plays a full %s game that the other player confirms', async (variant) => {
+  it.each(['standard', 'variant', 'crystal_double', 'crystal_bonus'] as const)('plays a full %s game that the other player confirms', async (variant) => {
     const code = await startTable(variant);
     expect(parseRoomState(await read(code))!.variant).toBe(variant);
     const { other } = await playToEnd(code);

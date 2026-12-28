@@ -59,7 +59,7 @@
         "variant": {
           "type": "string",
           "description": "Wall variant for the match.",
-          "enum": ["standard", "variant"]
+          "enum": ["standard", "variant", "crystal_double", "crystal_bonus"]
         },
         "owners": {
           "type": "array",

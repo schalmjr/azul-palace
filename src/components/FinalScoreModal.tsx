@@ -1,7 +1,8 @@
 import React from 'react';
 import type { GameState } from '../types/game';
 import type { AchievementDef } from '../engine/records';
-import { useLocale } from '../i18n';
+import { getBoard } from '../engine/boards';
+import { useLocale, WALL_LABELS } from '../i18n';
 import { ModalDialog } from './ModalDialog';
 
 interface FinalScoreModalProps {
@@ -56,7 +57,7 @@ function downloadMasterpieceCard(state: GameState, pt: boolean): void {
   ctx.font = '16px system-ui, sans-serif';
   const sub = state.dailyKey
     ? `${pt ? 'Desafio Diário' : 'Daily Challenge'} · ${state.dailyKey}`
-    : `${pt ? 'Rodadas' : 'Rounds'}: ${state.round} · ${state.variant === 'variant' ? (pt ? 'Parede Cinza' : 'Gray Wall') : (pt ? 'Parede Padrão' : 'Standard Wall')}`;
+    : `${pt ? 'Rodadas' : 'Rounds'}: ${state.round} · ${WALL_LABELS[pt ? 'pt-BR' : 'en'][state.variant].short}`;
   ctx.fillText(sub, 52, 106);
 
   // Draw Winner's 5x5 Wall on the right
@@ -130,6 +131,7 @@ export const FinalScoreModal: React.FC<FinalScoreModalProps> = ({
   const bonuses = state.finalBonuses ?? [];
   if (!open || bonuses.length === 0) return null;
 
+  const board = getBoard(state.variant);
   const ranked = [...bonuses].sort((a, b) => b.totalScore - a.totalScore || b.completedRows - a.completedRows);
   const winners = state.winnerIndices.map((i) => state.players[i]?.name).join(' & ');
 
@@ -163,9 +165,9 @@ export const FinalScoreModal: React.FC<FinalScoreModalProps> = ({
               <tr style={{ background: 'var(--bg-surface-alt)', color: 'var(--text-secondary)' }}>
                 <th className="text-left px-3 py-2.5 font-semibold">{pt ? 'Jogador' : 'Player'}</th>
                 <th className="text-right px-3 py-2.5 font-semibold">{pt ? 'Parede' : 'Wall'}</th>
-                <th className="text-right px-3 py-2.5 font-semibold">{pt ? 'Linhas (+2)' : 'Rows (+2)'}</th>
-                <th className="text-right px-3 py-2.5 font-semibold">{pt ? 'Colunas (+7)' : 'Cols (+7)'}</th>
-                <th className="text-right px-3 py-2.5 font-semibold">{pt ? '5 Cores (+10)' : '5-Sets (+10)'}</th>
+                <th className="text-right px-3 py-2.5 font-semibold">{pt ? `Linhas (+${board.rowBonus})` : `Rows (+${board.rowBonus})`}</th>
+                <th className="text-right px-3 py-2.5 font-semibold">{pt ? `Colunas (+${board.colBonus})` : `Cols (+${board.colBonus})`}</th>
+                <th className="text-right px-3 py-2.5 font-semibold">{pt ? `5 Cores (+${board.colorBonus})` : `5-Sets (+${board.colorBonus})`}</th>
                 <th className="text-right px-3 py-2.5 font-bold">{pt ? 'Total' : 'Total'}</th>
               </tr>
             </thead>
@@ -189,13 +191,13 @@ export const FinalScoreModal: React.FC<FinalScoreModalProps> = ({
                     <td className="text-right px-3 py-2.5" data-label={pt ? 'Parede' : 'Wall'}>
                       {b.wallScore}
                     </td>
-                    <td className="text-right px-3 py-2.5" data-label={pt ? 'Linhas (+2)' : 'Rows (+2)'}>
+                    <td className="text-right px-3 py-2.5" data-label={pt ? `Linhas (+${board.rowBonus})` : `Rows (+${board.rowBonus})`}>
                       +{b.rowBonus} <span className="text-xs opacity-65">({b.completedRows})</span>
                     </td>
-                    <td className="text-right px-3 py-2.5" data-label={pt ? 'Colunas (+7)' : 'Cols (+7)'}>
+                    <td className="text-right px-3 py-2.5" data-label={pt ? `Colunas (+${board.colBonus})` : `Cols (+${board.colBonus})`}>
                       +{b.colBonus} <span className="text-xs opacity-65">({b.completedCols})</span>
                     </td>
-                    <td className="text-right px-3 py-2.5" data-label={pt ? '5 Cores (+10)' : '5-Sets (+10)'}>
+                    <td className="text-right px-3 py-2.5" data-label={pt ? `5 Cores (+${board.colorBonus})` : `5-Sets (+${board.colorBonus})`}>
                       +{b.colorBonus} <span className="text-xs opacity-65">({b.completedColors.length})</span>
                     </td>
                     <td

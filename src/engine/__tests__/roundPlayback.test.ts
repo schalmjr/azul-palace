@@ -19,7 +19,7 @@ function collectRoundEnds(variant: WallVariant, seed: number): { prev: GameState
 }
 
 describe('round playback', () => {
-  for (const variant of ['standard', 'variant'] as const) {
+  for (const variant of ['standard', 'variant', 'crystal_double', 'crystal_bonus'] as const) {
     it(`replays every tile and score on the ${variant} wall`, () => {
       const ends = [1, 2, 3].flatMap((seed) => collectRoundEnds(variant, seed));
       expect(ends.length).toBeGreaterThan(6);

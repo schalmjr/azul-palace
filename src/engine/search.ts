@@ -1,12 +1,7 @@
 import type { DraftMove, GameState, TileColor } from '../types/game';
-import {
-  BONUS_COMPLETE_COL,
-  BONUS_COMPLETE_COLOR,
-  BONUS_COMPLETE_ROW,
-  MAX_FLOOR_SLOTS,
-  TILE_COLORS,
-  WALL_SIZE,
-} from './constants';
+import { chooseAIWallCol } from './ai';
+import { getBoard, isCrystalVariant } from './boards';
+import { MAX_FLOOR_SLOTS, TILE_COLORS, WALL_SIZE } from './constants';
 import { calculateFloorPenalty, getLegalWallCols, scoreWallPlacement } from './rules';
 
 /**
@@ -337,6 +332,8 @@ class DraftSearch {
 
   private computeEval(seat: Seat): SeatEval {
     const w = WEIGHTS;
+    const { variant } = this.state;
+    const { rowBonus, colBonus, colorBonus } = getBoard(variant);
     const wall = seat.wall.map((r) => [...r]);
     let score = seat.score;
     let floor = seat.floor;
@@ -353,7 +350,7 @@ class DraftSearch {
       wall[row][spot.col] = color;
       score += spot.points;
     }
-    score = Math.max(0, score - calculateFloorPenalty(floor));
+    score = Math.max(0, score - calculateFloorPenalty(floor, variant));
 
     const colCount = new Int8Array(WALL_SIZE);
     const rowCount = new Int8Array(WALL_SIZE);
@@ -363,7 +360,7 @@ class DraftSearch {
       for (let col = 0; col < WALL_SIZE; col++) {
         const tile = wall[row][col];
         if (tile === null) {
-          openSpace += scoreWallPlacement(wall, row, col).points - 1;
+          openSpace += scoreWallPlacement(wall, row, col, variant).points - 1;
           continue;
         }
         colCount[col]++;
@@ -378,13 +375,13 @@ class DraftSearch {
     for (let i = 0; i < WALL_SIZE; i++) {
       if (rowCount[i] === WALL_SIZE) {
         completesRow = true;
-        ending += BONUS_COMPLETE_ROW;
-        ongoing += BONUS_COMPLETE_ROW;
+        ending += rowBonus;
+        ongoing += rowBonus;
       }
-      if (colCount[i] === WALL_SIZE) ending += BONUS_COMPLETE_COL;
-      if (colorCount[i] === WALL_SIZE) ending += BONUS_COMPLETE_COLOR;
-      ongoing += BONUS_COMPLETE_COL * w.bonusShare[colCount[i]];
-      ongoing += BONUS_COMPLETE_COLOR * w.bonusShare[colorCount[i]];
+      if (colCount[i] === WALL_SIZE) ending += colBonus;
+      if (colorCount[i] === WALL_SIZE) ending += colorBonus;
+      ongoing += colBonus * w.bonusShare[colCount[i]];
+      ongoing += colorBonus * w.bonusShare[colorCount[i]];
     }
 
     for (let row = 0; row < WALL_SIZE; row++) {
@@ -394,24 +391,31 @@ class DraftSearch {
       const spot = this.bestSpot(wall, row, TILE_COLORS[color]);
       if (!spot) continue;
       const bonusStep =
-        BONUS_COMPLETE_COL * (w.bonusShare[colCount[spot.col] + 1] - w.bonusShare[colCount[spot.col]]) +
-        BONUS_COMPLETE_COLOR * (w.bonusShare[colorCount[color] + 1] - w.bonusShare[colorCount[color]]);
+        colBonus * (w.bonusShare[colCount[spot.col] + 1] - w.bonusShare[colCount[spot.col]]) +
+        colorBonus * (w.bonusShare[colorCount[color] + 1] - w.bonusShare[colorCount[color]]);
       ongoing += (count / (row + 1)) * w.partialLine * (spot.points + bonusStep);
     }
     return { ending, ongoing, completesRow };
   }
 
+  /** The space this seat's tile would go to, chosen the way the game places it. */
   private bestSpot(
     wall: (TileColor | null)[][],
     row: number,
     color: TileColor
   ): { col: number; points: number } | null {
-    let best: { col: number; points: number } | null = null;
-    for (const col of getLegalWallCols(wall, this.state.variant, row, color)) {
-      const { points } = scoreWallPlacement(wall, row, col);
-      if (!best || points > best.points) best = { col, points };
+    const { variant } = this.state;
+    const cols = getLegalWallCols(wall, variant, row, color);
+    if (cols.length === 0) return null;
+    const points = (col: number) => scoreWallPlacement(wall, row, col, variant).points;
+    let best = cols[0];
+    if (cols.length > 1 && isCrystalVariant(variant)) {
+      const state = { ...this.state, players: [{ ...this.state.players[0], wall }] };
+      best = chooseAIWallCol(state, 0, row, color, cols, 'master');
+    } else {
+      for (const col of cols) if (points(col) > points(best)) best = col;
     }
-    return best;
+    return { col: best, points: points(best) };
   }
 }
 

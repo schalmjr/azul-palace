@@ -140,8 +140,8 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
               <div className="text-xs opacity-80 mt-0.5">
                 {pt
-                  ? '2 a 4 jogadores · Parede Padrão ou Cinza · 3 níveis de IA'
-                  : '2–4 players · Standard or Gray Wall · 3 AI difficulties'}
+                  ? '2 a 4 jogadores · Parede Padrão, Cinza ou de Cristal · 3 níveis de IA'
+                  : '2–4 players · Standard, Gray, or Crystal Wall · 3 AI difficulties'}
               </div>
             </div>
             <span className="text-xl" aria-hidden="true">🏛️</span>

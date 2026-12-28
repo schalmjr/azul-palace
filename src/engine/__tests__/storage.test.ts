@@ -43,7 +43,7 @@ describe('save validation', () => {
       if (!isValidGameState(roundTrip(s))) throw new Error(`Rejected a real ${s.phase} state in round ${s.round}`);
     };
     for (const mode of ['solo', 'pass_and_play', 'online'] as const) {
-      for (const variant of ['standard', 'variant'] as const) {
+      for (const variant of ['standard', 'variant', 'crystal_double', 'crystal_bonus'] as const) {
         for (const playerCount of [2, 3, 4] as const) {
           const end = playThrough(createNewGame({ mode, variant, playerCount, seed: playerCount * 31 }), check);
           expect(end.phase).toBe('game_over');
