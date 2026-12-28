@@ -113,8 +113,8 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
           </div>
           <p className="text-xs">
             {pt
-              ? 'Na Parede Cinza (lado B do tabuleiro), você escolhe em qual coluna colocar cada azulejo completado — desde que nenhuma linha ou coluna repita a mesma cor!'
-              : 'On the Gray Artisan Wall (B-side of the board), you freely choose which column to place each completed tile — as long as no row or column repeats a color!'}
+              ? 'Na Parede Cinza (lado B do tabuleiro), você escolhe em qual coluna colocar cada azulejo completado — desde que nenhuma linha ou coluna repita a mesma cor! Se ninguém mais conseguir completar uma linha, a partida também termina ao final da rodada.'
+              : 'On the Gray Artisan Wall (B-side of the board), you freely choose which column to place each completed tile — as long as no row or column repeats a color! If nobody can complete a row anymore, the match also ends after that round.'}
           </p>
         </section>
 
