@@ -19,6 +19,8 @@ import {
   shuffleSeeded,
   WALL_SIZE,
 } from './constants';
+import { chooseAIWallCol } from './ai';
+import { isCrystalVariant } from './boards';
 import {
   calculateFinalBonuses,
   calculateFloorPenalty,
@@ -290,7 +292,7 @@ function finishWallTilingPhase(
   for (let pIdx = 0; pIdx < players.length; pIdx++) {
     const player = players[pIdx];
     const summary = summaries[pIdx];
-    const penalty = calculateFloorPenalty(player.floor.length);
+    const penalty = calculateFloorPenalty(player.floor.length, state.variant);
     const floorItems = [...player.floor];
     const tookFirstMarker = floorItems.includes('first');
 
@@ -332,7 +334,7 @@ function finishWallTilingPhase(
   let winnerIndices: number[] = [];
 
   if (triggersGameEnd) {
-    finalBonuses = players.map((p, idx) => calculateFinalBonuses(p, idx));
+    finalBonuses = players.map((p, idx) => calculateFinalBonuses(p, idx, state.variant));
     for (let i = 0; i < players.length; i++) {
       players[i].score = finalBonuses[i].totalScore;
       const b = finalBonuses[i];
@@ -435,10 +437,13 @@ function processWallQueue(
 
     // Standard mode (1 col) or AI choosing best scoring col in Variant mode
     let chosenCol = legalCols[0];
-    if (legalCols.length > 1) {
+    if (legalCols.length > 1 && isCrystalVariant(state.variant)) {
+      // Printed spaces are easy to waste, so weigh position as well as points
+      chosenCol = chooseAIWallCol({ ...state, players }, playerIndex, row, color, legalCols, player.aiDifficulty ?? 'artisan');
+    } else if (legalCols.length > 1) {
       let bestPts = -1;
       for (const col of legalCols) {
-        const pts = scoreWallPlacement(player.wall, row, col).points;
+        const pts = scoreWallPlacement(player.wall, row, col, state.variant).points;
         if (pts > bestPts) {
           bestPts = pts;
           chosenCol = col;
@@ -448,7 +453,7 @@ function processWallQueue(
 
     // Place tile on Wall
     player.wall[row][chosenCol] = color;
-    const scored = scoreWallPlacement(player.wall, row, chosenCol);
+    const scored = scoreWallPlacement(player.wall, row, chosenCol, state.variant);
     player.score += scored.points;
 
     // Discard remaining (capacity - 1) tiles to Lid
@@ -466,6 +471,7 @@ function processWallQueue(
       horizontalRun: scored.horizontalRun,
       verticalRun: scored.verticalRun,
       points: scored.points,
+      ...(scored.doubled && { doubled: true }),
     };
     summaries[playerIndex].placements.push(placement);
     summaries[playerIndex].tilePoints += scored.points;
@@ -672,7 +678,7 @@ export function applyWallColumnChoice(state: GameState, col: number): GameState 
   const player = players[pending.playerIndex];
   const line = player.patternLines[pending.row];
   player.wall[pending.row][col] = pending.color;
-  const scored = scoreWallPlacement(player.wall, pending.row, col);
+  const scored = scoreWallPlacement(player.wall, pending.row, col, state.variant);
   player.score += scored.points;
 
   for (let i = 0; i < line.count - 1; i++) {
@@ -689,6 +695,7 @@ export function applyWallColumnChoice(state: GameState, col: number): GameState 
     horizontalRun: scored.horizontalRun,
     verticalRun: scored.verticalRun,
     points: scored.points,
+    ...(scored.doubled && { doubled: true }),
   });
   summaries[pending.playerIndex].tilePoints += scored.points;
 
@@ -725,7 +732,7 @@ export function continueFromRoundRecap(state: GameState): GameState {
   // Edge case: if literally 0 tiles remain in both bag and lid, end game gracefully
   if (factories.every((f) => f.length === 0)) {
     const players = clonePlayers(state.players);
-    const finalBonuses = players.map((p, idx) => calculateFinalBonuses(p, idx));
+    const finalBonuses = players.map((p, idx) => calculateFinalBonuses(p, idx, state.variant));
     for (let i = 0; i < players.length; i++) players[i].score = finalBonuses[i].totalScore;
     return {
       ...state,

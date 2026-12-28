@@ -1,5 +1,6 @@
 import type { GameState, PlayerState, TileColor } from '../types/game';
 import { MAX_FLOOR_SLOTS, TILE_COLORS, WALL_SIZE } from './constants';
+import { PLAYABLE_VARIANTS } from './boards';
 
 export interface SavedBundle {
   state: GameState;
@@ -118,7 +119,7 @@ export function isValidGameState(raw: unknown): raw is GameState {
   return (
     typeof g.gameId === 'string' &&
     (g.mode === 'solo' || g.mode === 'pass_and_play' || g.mode === 'online') &&
-    (g.variant === 'standard' || g.variant === 'variant') &&
+    PLAYABLE_VARIANTS.includes(g.variant!) &&
     count >= 2 &&
     count <= 4 &&
     g.players!.every(isValidPlayer) &&

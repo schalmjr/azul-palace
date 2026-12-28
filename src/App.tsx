@@ -26,7 +26,7 @@ import { recordFinishedMatch, type AchievementDef } from './engine/records';
 import { soundFx } from './engine/sound';
 import { applyTheme, loadTheme, type ThemeId } from './theme';
 import { usePreferences } from './preferences';
-import { TILE_LABELS, toggleLocale, useLocale } from './i18n';
+import { TILE_LABELS, toggleLocale, useLocale, WALL_LABELS } from './i18n';
 import { useIsPhone } from './phoneLayout';
 import { signInWithGoogle, signOutGoogle, subscribeAuth } from './firebase/client';
 import {
@@ -575,12 +575,12 @@ export const App: React.FC = () => {
                     <span className="font-display font-bold text-sm sm:text-base" style={{ color: 'var(--text-primary)' }}>
                       {pt ? `Rodada ${state.round}` : `Round ${state.round}`}
                     </span>
-                    {state.variant === 'variant' && (
+                    {state.variant !== 'standard' && (
                       <span
                         className="text-[10px] font-bold px-1.5 py-0.5 rounded uppercase"
                         style={{ background: 'var(--bg-slot)', color: 'var(--text-muted)' }}
                       >
-                        {pt ? 'Cinza' : 'Gray'}
+                        {WALL_LABELS[pt ? 'pt-BR' : 'en'][state.variant].short}
                       </span>
                     )}
                     {isOnlineGame && activeRoom && (

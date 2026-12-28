@@ -2,7 +2,10 @@ export type TileColor = 'blue' | 'yellow' | 'red' | 'black' | 'teal';
 
 export type FloorItem = TileColor | 'first';
 
-export type WallVariant = 'standard' | 'variant';
+/** The two sides of the Crystal Mosaic expansion board. */
+export type CrystalVariant = 'crystal_double' | 'crystal_bonus';
+
+export type WallVariant = 'standard' | 'variant' | CrystalVariant;
 
 export type AIDifficulty = 'apprentice' | 'artisan' | 'master';
 
@@ -53,6 +56,8 @@ export interface WallTileScoring {
   horizontalRun: number;
   verticalRun: number;
   points: number;
+  /** Set only when the space doubled the points, so other boards keep their existing state shape. */
+  doubled?: true;
 }
 
 export interface RoundPlayerSummary {

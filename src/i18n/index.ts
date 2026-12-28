@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { WallVariant } from '../types/game';
 
 export type Locale = 'en' | 'pt-BR';
 
@@ -64,6 +65,21 @@ export const TILE_LABELS: Record<'en' | 'pt-BR', Record<'blue' | 'yellow' | 'red
     red: 'Carmesim',
     black: 'Obsidiana',
     teal: 'Turquesa',
+  },
+};
+
+export const WALL_LABELS: Record<Locale, Record<WallVariant, { name: string; short: string }>> = {
+  en: {
+    standard: { name: 'Standard Wall (Classic)', short: 'Standard Wall' },
+    variant: { name: 'Gray Artisan Wall (Variant)', short: 'Gray Wall' },
+    crystal_double: { name: 'Crystal Mosaic: Double Spaces', short: 'Crystal ×2' },
+    crystal_bonus: { name: 'Crystal Mosaic: Big Bonuses', short: 'Crystal Bonus' },
+  },
+  'pt-BR': {
+    standard: { name: 'Parede Padrão (Clássico)', short: 'Parede Padrão' },
+    variant: { name: 'Parede Cinza (Livre)', short: 'Parede Cinza' },
+    crystal_double: { name: 'Mosaico de Cristal: Espaços em Dobro', short: 'Cristal ×2' },
+    crystal_bonus: { name: 'Mosaico de Cristal: Superbônus', short: 'Cristal Bônus' },
   },
 };
 

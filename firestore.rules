@@ -12,7 +12,7 @@ rules_version = '2';
 //    - code: string (required, immutable, == roomCode)
 //    - status: string (required, enum ['lobby', 'playing', 'pending_over', 'over'])
 //    - hostId: string (required, immutable, <= 128)
-//    - variant: string (required, enum ['standard', 'variant'])
+//    - variant: string (required, enum ['standard', 'variant', 'crystal_double', 'crystal_bonus'])
 //    - owners: list<string> (required, 1..4 unique UIDs)
 //    - names: list<string> (required, same length as owners, each 1..20 chars)
 //    - seats: list<string> (required, same length as owners, each UID in owners)
@@ -137,7 +137,7 @@ service cloud.firestore {
         && data.code is string && data.code == roomCode && roomCode.matches('^[A-Z0-9]{6}$')
         && data.status is string && data.status in ['lobby', 'playing', 'pending_over', 'over']
         && data.hostId is string && data.hostId.size() > 0 && data.hostId.size() <= 128
-        && data.variant is string && data.variant in ['standard', 'variant']
+        && data.variant is string && data.variant in ['standard', 'variant', 'crystal_double', 'crystal_bonus']
         && data.owners is list && data.owners.size() >= 1 && data.owners.size() <= 4
         && data.owners.toSet().size() == data.owners.size()
         && data.hostId in data.owners

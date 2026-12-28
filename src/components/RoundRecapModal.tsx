@@ -85,6 +85,7 @@ export const RoundRecapModal: React.FC<RoundRecapModalProps> = ({ state, canCont
                       <span>
                         {pt ? `L${pl.row + 1}` : `R${pl.row + 1}`}:{' '}
                         <strong className="text-emerald-400">+{pl.points}</strong>
+                        {pl.doubled && <span className="ml-1 font-bold text-amber-400">×2</span>}
                         {pl.horizontalRun > 1 && pl.verticalRun > 1 && (
                           <span className="ml-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
                             ({pl.horizontalRun}↔ + {pl.verticalRun}↕)

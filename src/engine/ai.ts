@@ -1,5 +1,6 @@
-import type { AIDifficulty, DraftMove, GameState, PlayerState, TileColor } from '../types/game';
-import { WALL_SIZE } from './constants';
+import type { AIDifficulty, DraftMove, GameState, PlayerState, TileColor, WallVariant } from '../types/game';
+import { getBoard, getPrintedColor } from './boards';
+import { BONUS_COMPLETE_COL, BONUS_COMPLETE_COLOR, BONUS_COMPLETE_ROW, WALL_SIZE } from './constants';
 import {
   countTilesInSource,
   getLegalDraftMoves,
@@ -31,8 +32,20 @@ const COLOR_PT: Record<TileColor, string> = {
   teal: 'Turquesa',
 };
 
-/** How much progress toward the +7 col bonus and +10 color set bonus a wall slot provides. */
-function strategicSlotValue(player: PlayerState, row: number, col: number, color: TileColor): number {
+/** Printed spaces for `color` that placing it at (row, col) would leave impossible to fill. */
+function printedSpacesWasted(player: PlayerState, variant: WallVariant, row: number, col: number, color: TileColor): number {
+  if (getPrintedColor(variant, row, col) === color) return 0;
+  let wasted = 0;
+  for (let i = 0; i < WALL_SIZE; i++) {
+    if (getPrintedColor(variant, row, i) === color && player.wall[row][i] === null) wasted++;
+    if (getPrintedColor(variant, i, col) === color && player.wall[i][col] === null) wasted++;
+  }
+  return wasted;
+}
+
+/** How much progress toward the row, column, and color set bonuses a wall slot provides. */
+function strategicSlotValue(player: PlayerState, variant: WallVariant, row: number, col: number, color: TileColor): number {
+  const board = getBoard(variant);
   let colCount = 0;
   for (let r = 0; r < WALL_SIZE; r++) {
     if (player.wall[r][col] !== null) colCount++;
@@ -50,11 +63,14 @@ function strategicSlotValue(player: PlayerState, row: number, col: number, color
 
   // Center columns (1, 2, 3) build stronger horizontal adjacency combos early
   const centerBonus = col === 2 ? 0.9 : col === 1 || col === 3 ? 0.45 : 0;
-  const colBonusProgress = colCount >= 3 ? colCount * 1.4 : colCount * 0.45;
-  const rowBonusProgress = rowCount >= 3 ? rowCount * 0.7 : rowCount * 0.25;
-  const colorBonusProgress = colorCount >= 3 ? colorCount * 1.8 : colorCount * 0.5;
+  const colBonusProgress = (colCount >= 3 ? colCount * 1.4 : colCount * 0.45) * (board.colBonus / BONUS_COMPLETE_COL);
+  const rowBonusProgress = (rowCount >= 3 ? rowCount * 0.7 : rowCount * 0.25) * (board.rowBonus / BONUS_COMPLETE_ROW);
+  const colorBonusProgress =
+    (colorCount >= 3 ? colorCount * 1.8 : colorCount * 0.5) * (board.colorBonus / BONUS_COMPLETE_COLOR);
+  // A wasted printed space also rules out its row, its column, and any doubled score
+  const wastePenalty = printedSpacesWasted(player, variant, row, col, color) * 4;
 
-  return centerBonus + colBonusProgress + rowBonusProgress + colorBonusProgress;
+  return centerBonus + colBonusProgress + rowBonusProgress + colorBonusProgress - wastePenalty;
 }
 
 /** Estimate how badly an opponent wants this color or could be forced to eat Floor tiles. */
@@ -140,7 +156,7 @@ export function evaluateMove(
   if (difficulty !== 'apprentice') {
     const cols = getLegalWallCols(player.wall, state.variant, row, move.color);
     if (cols.length > 0) {
-      const bestPos = Math.max(...cols.map((c) => strategicSlotValue(player, row, c, move.color)));
+      const bestPos = Math.max(...cols.map((c) => strategicSlotValue(player, state.variant, row, c, move.color)));
       score += bestPos * (difficulty === 'master' ? 1.15 : 0.65);
     }
   }
@@ -192,8 +208,8 @@ export function chooseAIWallCol(
   let bestCol = legalCols[0];
   let bestScore = -Infinity;
   for (const col of legalCols) {
-    const pts = scoreWallPlacement(player.wall, row, col).points;
-    const strat = difficulty === 'apprentice' ? 0 : strategicSlotValue(player, row, col, color);
+    const pts = scoreWallPlacement(player.wall, row, col, state.variant).points;
+    const strat = difficulty === 'apprentice' ? 0 : strategicSlotValue(player, state.variant, row, col, color);
     const total = pts * 2 + strat;
     if (total > bestScore) {
       bestScore = total;

@@ -59,13 +59,13 @@ describe('Azul Palace Rules & Engine', () => {
   });
 
   it('handles pattern line overflow onto Floor Line and calculates exact penalties', () => {
-    expect(calculateFloorPenalty(0)).toBe(0);
-    expect(calculateFloorPenalty(1)).toBe(1);
-    expect(calculateFloorPenalty(2)).toBe(2);
-    expect(calculateFloorPenalty(3)).toBe(4);
-    expect(calculateFloorPenalty(5)).toBe(8);
-    expect(calculateFloorPenalty(7)).toBe(14);
-    expect(calculateFloorPenalty(9)).toBe(14); // capped at 7 slots
+    expect(calculateFloorPenalty(0, 'standard')).toBe(0);
+    expect(calculateFloorPenalty(1, 'standard')).toBe(1);
+    expect(calculateFloorPenalty(2, 'standard')).toBe(2);
+    expect(calculateFloorPenalty(3, 'standard')).toBe(4);
+    expect(calculateFloorPenalty(5, 'standard')).toBe(8);
+    expect(calculateFloorPenalty(7, 'standard')).toBe(14);
+    expect(calculateFloorPenalty(9, 'standard')).toBe(14); // capped at 7 slots
 
     const state = createTutorialGame();
     // Factory 2 has 3 yellow tiles; place on Row 0 (capacity 1) -> 1 placed, 2 overflow to Floor
@@ -92,19 +92,19 @@ describe('Azul Palace Rules & Engine', () => {
     const wall: (TileColor | null)[][] = Array.from({ length: 5 }, () => Array(5).fill(null));
     // Isolated tile at (2,2) -> 1 pt
     wall[2][2] = 'blue';
-    expect(scoreWallPlacement(wall, 2, 2).points).toBe(1);
+    expect(scoreWallPlacement(wall, 2, 2, 'standard').points).toBe(1);
 
     // Horizontal neighbor at (2,3) -> 2 pts
     wall[2][3] = 'yellow';
-    expect(scoreWallPlacement(wall, 2, 3).points).toBe(2);
+    expect(scoreWallPlacement(wall, 2, 3, 'standard').points).toBe(2);
 
     // Vertical neighbor at (1,2) -> 2 pts
     wall[1][2] = 'blue';
-    expect(scoreWallPlacement(wall, 1, 2).points).toBe(2);
+    expect(scoreWallPlacement(wall, 1, 2, 'standard').points).toBe(2);
 
     // Intersection at (1,3): touches (1,2) horizontally (run=2) AND (2,3) vertically (run=2) -> 2 + 2 = 4 pts!
     wall[1][3] = 'red';
-    const cross = scoreWallPlacement(wall, 1, 3);
+    const cross = scoreWallPlacement(wall, 1, 3, 'standard');
     expect(cross.horizontalRun).toBe(2);
     expect(cross.verticalRun).toBe(2);
     expect(cross.points).toBe(4);
@@ -160,7 +160,7 @@ describe('Azul Palace Rules & Engine', () => {
     for (let r = 0; r < 5; r++) state.players[0].wall[r][0] = STANDARD_WALL[r][0];
     state.players[0].score = 20;
 
-    const bonus0 = calculateFinalBonuses(state.players[0], 0);
+    const bonus0 = calculateFinalBonuses(state.players[0], 0, 'standard');
     expect(bonus0.completedRows).toBe(1);
     expect(bonus0.completedCols).toBe(1);
     expect(bonus0.rowBonus).toBe(2);
