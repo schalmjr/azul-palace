@@ -2,7 +2,7 @@ import type { DraftMove, GameState, TileColor } from '../types/game';
 import { chooseAIWallCol } from './ai';
 import { getBoard } from './boards';
 import { MAX_FLOOR_SLOTS, TILE_COLORS, WALL_SIZE } from './constants';
-import { calculateFloorPenalty, canCompleteAnyRow, getLegalWallCols, scoreWallPlacement } from './rules';
+import { calculateFloorPenalty, canCompleteAnyRow, getLegalWallCols, previewDraftMove, scoreWallPlacement } from './rules';
 
 /**
  * Look-ahead search for the Master AI and the Coach.
@@ -46,6 +46,9 @@ const WEIGHTS = {
   /** Extra worth of winning by any margin once the game is certain to end. */
   win: 12,
 };
+
+/** Enough to see how a match that ends this round will finish, in a few milliseconds. */
+const ENDING_CHECK_LIMITS: SearchLimits = { maxNodes: 2_000 };
 
 const COLORS = TILE_COLORS.length;
 const FLOOR_ROW = WALL_SIZE;
@@ -121,8 +124,10 @@ class DraftSearch {
     }));
   }
 
-  run(): SearchResult | null {
-    let ranked = this.rankedMoves(this.me, ROOT_WIDTH);
+  /** Find the best move, among those that `allowed` accepts if given. */
+  run(allowed?: (move: number) => boolean): SearchResult | null {
+    let ranked = this.rankedMoves(this.me, allowed ? Infinity : ROOT_WIDTH);
+    if (allowed) ranked = ranked.filter(allowed).slice(0, ROOT_WIDTH);
     if (ranked.length === 0) return null;
     let best = { move: ranked[0], value: 0, depth: 0 };
 
@@ -158,6 +163,41 @@ class DraftSearch {
       if (!(err instanceof OutOfBudget)) throw err;
     }
     return moves.map((move, i) => ({ move: this.toDraftMove(move), score: scores[i] })).sort((a, b) => b.score - a.score);
+  }
+
+  /** Expected final lead after one move, looking as far ahead as the limits allow. */
+  valueOf(move: number): number {
+    let value = 0;
+    try {
+      for (let depth = 0; depth < this.tilesLeft; depth++) value = this.after(this.me, move, depth, -INFINITY, INFINITY);
+    } catch (err) {
+      if (!(err instanceof OutOfBudget)) throw err;
+    }
+    return value;
+  }
+
+  /** Whether this move is the one that ends the match: by completing the first row, or by blocking the last one. */
+  endsMatch(move: number): boolean {
+    const row = move % 10;
+    if (row === FLOOR_ROW || this.isEnding()) return false;
+    const seat = this.seats[this.me];
+    const sourceIndex = Math.floor(move / 100);
+    const color = Math.floor(move / 10) % 10;
+    const { floor, hasMarker } = seat;
+    const lineColor = seat.lineColor[row];
+    const lineCount = seat.lineCount[row];
+    this.place(seat, color, row, this.sources[sourceIndex][color], sourceIndex === this.centerIndex && this.markerInCenter);
+    const ends = this.isEnding();
+    seat.floor = floor;
+    seat.hasMarker = hasMarker;
+    seat.lineColor[row] = lineColor;
+    seat.lineCount[row] = lineCount;
+    return ends;
+  }
+
+  packMove({ source, color, target }: DraftMove): number {
+    const sourceIndex = source.kind === 'center' ? this.centerIndex : source.index;
+    return sourceIndex * 100 + TILE_COLORS.indexOf(color) * 10 + (target.kind === 'floor' ? FLOOR_ROW : target.row);
   }
 
   /** Moves are packed as source * 100 + color * 10 + row, with FLOOR_ROW for the floor. */
@@ -306,10 +346,16 @@ class DraftSearch {
     );
   }
 
+  /** Whether the lines filled so far already make this the last round. */
+  private isEnding(): boolean {
+    const evals = this.seats.map((seat) => this.evaluate(seat));
+    return evals.some((e) => e.completesRow) || evals.every((e) => e.blocked);
+  }
+
   /** How far `me` is ahead of the strongest opponent if the round stopped here. */
   private lead(): number {
     const evals = this.seats.map((seat) => this.evaluate(seat));
-    const ends = evals.some((e) => e.completesRow) || evals.every((e) => e.blocked);
+    const ends = this.isEnding();
     let rival = -INFINITY;
     evals.forEach((e, i) => {
       if (i !== this.me) rival = Math.max(rival, ends ? e.ending : e.ongoing);
@@ -418,9 +464,28 @@ class DraftSearch {
   }
 }
 
-/** Find the active player's strongest draft move by looking several turns ahead. */
+/**
+ * Find the active player's strongest draft move by looking several turns ahead. A player who is
+ * losing leaves it to the others to end the match, since they may not see it or may slip up.
+ */
 export function searchBestMove(state: GameState, limits: SearchLimits): SearchResult | null {
-  return state.phase === 'drafting' ? new DraftSearch(state, limits).run() : null;
+  if (state.phase !== 'drafting') return null;
+  const best = new DraftSearch(state, limits).run();
+  if (!best || best.value >= 0) return best;
+  // A search that ran out of budget cannot be used again, so look again with a fresh one
+  const search = new DraftSearch(state, { ...limits, maxMs: limits.maxMs && limits.maxMs / 2 });
+  if (!search.endsMatch(search.packMove(best.move))) return best;
+  return search.run((move) => !search.endsMatch(move)) ?? best;
+}
+
+/** Whether a move is the one that ends the match, in a loss once the rest of the round is played. */
+export function endsInLoss(state: GameState, move: DraftMove): boolean {
+  if (state.phase !== 'drafting' || move.target.kind === 'floor') return false;
+  // Only a finished line changes the wall
+  if (!previewDraftMove(state, state.activePlayerIndex, move).completesLine) return false;
+  const search = new DraftSearch(state, ENDING_CHECK_LIMITS);
+  const packed = search.packMove(move);
+  return search.endsMatch(packed) && search.valueOf(packed) < 0;
 }
 
 /**

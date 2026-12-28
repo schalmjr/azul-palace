@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { GameState, TileColor, WallVariant } from '../../types/game';
+import type { DraftMove, GameState, TileColor, WallVariant } from '../../types/game';
 
 import { chooseAIMove, chooseAIWallCol } from '../ai';
 import { getPrintedColor } from '../boards';
 import { TILE_COLORS } from '../constants';
 import { applyDraftMove, applyWallColumnChoice, continueFromRoundRecap, createNewGame } from '../gameReducer';
 import { calculateFinalBonuses, calculateFloorPenalty, canCompleteAnyRow, canCompleteRow, getLegalDraftMoves, getLegalWallCols, scoreWallPlacement } from '../rules';
-import { searchBestMove } from '../search';
+import { endsInLoss, searchBestMove } from '../search';
 import { isValidGameState } from '../storage';
 import { isLegalOnlineDeal, isLegalTransition } from '../verify';
 
@@ -106,6 +106,26 @@ describe('Crystal Mosaic', () => {
     expect(canCompleteRow(wall, 'variant', 4)).toBe(true);
     wall[4][4] = 'red';
     expect(canCompleteRow(wall, 'variant', 4)).toBe(false);
+  });
+
+  it('sees that blocking the last open row ends the match too', () => {
+    const s = createNewGame({ mode: 'solo', variant: 'crystal_double', playerCount: 2, seed: 1 });
+    // Row 4 only lacks yellow, in the one column where row 2 can take it
+    const almostBlocked = blockedWall();
+    almostBlocked[3] = ['black', 'red', null, 'teal', 'blue'];
+    almostBlocked[1] = [null, 'teal', null, 'black', 'red'];
+    expect(canCompleteAnyRow(almostBlocked, 'crystal_double')).toBe(true);
+    s.factories = s.factories.map(() => []);
+    s.center = ['yellow', 'red'];
+    s.centerHasFirstMarker = false;
+    s.players[0].wall = almostBlocked;
+    s.players[0].patternLines[1] = { capacity: 2, color: 'yellow', count: 1 };
+    s.players[1].wall = blockedWall();
+    const block: DraftMove = { source: { kind: 'center' }, color: 'yellow', target: { kind: 'line', row: 1 } };
+    s.players[1].score = 60;
+    expect(endsInLoss(s, block)).toBe(true);
+    s.players[1].score = 0;
+    expect(endsInLoss(s, block)).toBe(false);
   });
 
   it('lets the look-ahead see that the match ends when nobody can complete a row', () => {
