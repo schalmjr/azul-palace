@@ -27,7 +27,7 @@ import {
   type SavedReplay,
 } from './engine/storage';
 import { claimFirstDailyResult, getDailyStreak, loadRecords, recordFinishedMatch, type AchievementDef } from './engine/records';
-import { recordAction, replayLogFromStates, rewindReplayLog, startReplayLog } from './engine/replay';
+import { recordAction, replayLogFromStates, rewindReplayLog, startReplayLog, type ReplayLog } from './engine/replay';
 import { soundFx } from './engine/sound';
 import { applyTheme, loadTheme, type ThemeId } from './theme';
 import { usePreferences } from './preferences';
@@ -145,7 +145,7 @@ export const App: React.FC = () => {
   const [isLanding, setIsLanding] = useState(false);
   const [showCoachMove, setShowCoachMove] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [pendingStart, setPendingStart] = useState<GameState | null>(null);
+  const [pendingStart, setPendingStart] = useState<{ state: GameState; replay?: ReplayLog } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const toastTimerRef = useRef<number | undefined>(undefined);
   const recordedGamesRef = useRef<Set<string>>(new Set());
@@ -323,9 +323,9 @@ export const App: React.FC = () => {
   // Sound for each step of the end-of-round scoring
   useEffect(() => {
     if (!playbackFrame) return;
-    if (playbackFrame.kind === 'tiles') {
+    if (playbackFrame.kind === 'tiles' && playbackFrame.placements.length > 0) {
       soundFx.playWallScore(Math.max(...playbackFrame.placements.map((pl) => pl.points)));
-    } else if (playbackFrame.kind === 'floor') {
+    } else if (playbackFrame.kind !== 'before') {
       soundFx.playFloorDrop();
     }
   }, [playbackFrame]);
@@ -446,13 +446,13 @@ export const App: React.FC = () => {
   };
 
   // Start match helpers. Returns false when the player must first decide what happens to their current match.
-  const startLocalState = (nextState: GameState): boolean => {
+  const startLocalState = (nextState: GameState, replay?: ReplayLog): boolean => {
     const current = localBundle?.state;
     if (current && current.phase !== 'game_over' && current.actionCounter > 1) {
-      setPendingStart(nextState);
+      setPendingStart({ state: nextState, replay });
       return false;
     }
-    replaceLocalGame(nextState);
+    replaceLocalGame(nextState, replay);
     return true;
   };
 
@@ -465,23 +465,23 @@ export const App: React.FC = () => {
       name: `${pt ? 'Rodada' : 'Round'} ${current.round} · ${current.players.map((p) => p.name).join(', ')}`.slice(0, 60),
       kind: 'manual',
       savedAt: Date.now(),
-      bundle: { state: current, history: [] },
+      bundle: { state: current, history: [], replay: localBundle.replay },
     });
     // Storage can be full or blocked: keep the current match unless the save really landed
     if (!listSaveSlots().some((s) => s.id === id)) {
       notify(pt ? 'Não foi possível salvar a partida atual.' : 'Could not save your current match.');
       return;
     }
-    replaceLocalGame(pendingStart);
+    replaceLocalGame(pendingStart.state, pendingStart.replay);
     notify(pt ? 'Partida anterior salva em Jogos Salvos.' : 'Previous match saved under Saves.');
   };
 
-  const replaceLocalGame = (nextState: GameState) => {
+  const replaceLocalGame = (nextState: GameState, replay = startReplayLog(nextState)) => {
     setPendingStart(null);
     setActiveRoomCode(null);
     setActiveRoom(null);
     setSaveId(createSaveId());
-    setLocalBundle({ state: nextState, history: [], replay: startReplayLog(nextState) });
+    setLocalBundle({ state: nextState, history: [], replay });
     setSelected(null);
     setShowCoachMove(false);
     setViewingIndex(0);
@@ -686,6 +686,7 @@ export const App: React.FC = () => {
 
   // A new version replaces the page right away on the home screen, and on request during a game
   const updateReady = useUpdateReady();
+  // Checked after every render on purpose: closing a dialog must also let the update through
   useEffect(() => {
     if (updateReady && !isGameScreen && !document.querySelector('dialog[open]')) reloadForUpdate(null);
   });
@@ -1228,7 +1229,7 @@ export const App: React.FC = () => {
       <SavesModal
         open={savesOpen}
         onClose={() => setSavesOpen(false)}
-        currentState={localBundle?.state ?? null}
+        currentBundle={localBundle}
         user={user}
         cloudSaves={cloudSaves}
         authNeedsBrowser={authNeedsBrowser}
@@ -1237,8 +1238,8 @@ export const App: React.FC = () => {
           await signOutGoogle();
           notify(pt ? 'Você saiu da sua conta Google.' : 'Signed out.');
         }}
-        onLoadGame={(loaded) => {
-          if (startLocalState(loaded)) notify(pt ? 'Partida carregada!' : 'Match loaded!');
+        onLoadGame={(loaded, replay) => {
+          if (startLocalState(loaded, replay)) notify(pt ? 'Partida carregada!' : 'Match loaded!');
         }}
         onNotify={notify}
       />
@@ -1246,7 +1247,7 @@ export const App: React.FC = () => {
         open={pendingStart !== null}
         canSave={pendingStart !== null && listSaveSlots().length < MAX_MANUAL_SLOTS}
         onSaveAndStart={handleSaveAndReplace}
-        onStartWithoutSaving={() => pendingStart && replaceLocalGame(pendingStart)}
+        onStartWithoutSaving={() => pendingStart && replaceLocalGame(pendingStart.state, pendingStart.replay)}
         onClose={() => setPendingStart(null)}
       />
       <OnlineLobbyModal

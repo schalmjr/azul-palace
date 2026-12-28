@@ -12,8 +12,9 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { GameState, PlayerCount, WallVariant } from '../types/game';
-import { continueFromRoundRecap, createNewGame } from '../engine/gameReducer';
+import { createNewGame } from '../engine/gameReducer';
 import { isValidGameState } from '../engine/storage';
+import { isLegalTransition } from '../engine/verify';
 import { auth, db, handleFirestoreError, OperationType } from './client';
 
 export interface OnlineRoom {
@@ -129,9 +130,13 @@ export function isProposedEndVerified(room: OnlineRoom): boolean {
   if (room.status !== 'pending_over') return false;
   try {
     const agreed: unknown = JSON.parse(room.stateJson);
-    if (!isValidGameState(agreed)) return false;
-    const expected = continueFromRoundRecap(agreed);
-    return expected.phase === 'game_over' && JSON.stringify(expected) === room.pendingStateJson;
+    const proposed: unknown = JSON.parse(room.pendingStateJson);
+    return (
+      isValidGameState(agreed) &&
+      isValidGameState(proposed) &&
+      proposed.phase === 'game_over' &&
+      isLegalTransition(agreed, proposed)
+    );
   } catch {
     return false;
   }

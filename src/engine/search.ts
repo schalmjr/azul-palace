@@ -1,8 +1,8 @@
 import type { DraftMove, GameState, TileColor } from '../types/game';
 import { chooseAIWallCol } from './ai';
-import { getBoard, isCrystalVariant } from './boards';
+import { getBoard } from './boards';
 import { MAX_FLOOR_SLOTS, TILE_COLORS, WALL_SIZE } from './constants';
-import { calculateFloorPenalty, getLegalWallCols, scoreWallPlacement } from './rules';
+import { calculateFloorPenalty, canCompleteAnyRow, getLegalWallCols, scoreWallPlacement } from './rules';
 
 /**
  * Look-ahead search for the Master AI and the Coach.
@@ -63,6 +63,8 @@ interface SeatEval {
   /** Estimated final score if the game goes on. */
   ongoing: number;
   completesRow: boolean;
+  /** The wall can never complete a row. The match ends once this is true for everyone. */
+  blocked: boolean;
 }
 
 interface Seat {
@@ -307,7 +309,7 @@ class DraftSearch {
   /** How far `me` is ahead of the strongest opponent if the round stopped here. */
   private lead(): number {
     const evals = this.seats.map((seat) => this.evaluate(seat));
-    const ends = evals.some((e) => e.completesRow);
+    const ends = evals.some((e) => e.completesRow) || evals.every((e) => e.blocked);
     let rival = -INFINITY;
     evals.forEach((e, i) => {
       if (i !== this.me) rival = Math.max(rival, ends ? e.ending : e.ongoing);
@@ -395,7 +397,7 @@ class DraftSearch {
         colorBonus * (w.bonusShare[colorCount[color] + 1] - w.bonusShare[colorCount[color]]);
       ongoing += (count / (row + 1)) * w.partialLine * (spot.points + bonusStep);
     }
-    return { ending, ongoing, completesRow };
+    return { ending, ongoing, completesRow, blocked: !canCompleteAnyRow(wall, variant) };
   }
 
   /** The space this seat's tile would go to, chosen the way the game places it. */
@@ -407,15 +409,12 @@ class DraftSearch {
     const { variant } = this.state;
     const cols = getLegalWallCols(wall, variant, row, color);
     if (cols.length === 0) return null;
-    const points = (col: number) => scoreWallPlacement(wall, row, col, variant).points;
-    let best = cols[0];
-    if (cols.length > 1 && isCrystalVariant(variant)) {
+    let col = cols[0];
+    if (cols.length > 1) {
       const state = { ...this.state, players: [{ ...this.state.players[0], wall }] };
-      best = chooseAIWallCol(state, 0, row, color, cols, 'master');
-    } else {
-      for (const col of cols) if (points(col) > points(best)) best = col;
+      col = chooseAIWallCol(state, 0, row, color, cols, 'master');
     }
-    return { col: best, points: points(best) };
+    return { col, points: scoreWallPlacement(wall, row, col, variant).points };
   }
 }
 

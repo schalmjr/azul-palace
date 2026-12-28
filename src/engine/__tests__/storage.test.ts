@@ -64,6 +64,7 @@ describe('save validation', () => {
       'active player out of range': (s) => (s.activePlayerIndex = 2),
       'unknown phase': (s) => (s.phase = 'nope'),
       'unknown tile color': (s) => (s.factories[0][0] = 'pink'),
+      'negative score': (s) => (s.players[0].score = -1),
       'short wall': (s) => s.players[0].wall.pop(),
       'colored line without tiles': (s) => (s.players[0].patternLines[2].color = 'red'),
       'wall choice with no columns': (s) => {

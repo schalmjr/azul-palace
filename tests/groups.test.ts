@@ -137,6 +137,12 @@ describe('friends leaderboard under firestore.rules', { timeout: 30_000 }, () =>
     await expectDenied(updateDoc(ref, { members: ['bia'], names: { bia: 'Bia' } }));
     await expectDenied(updateDoc(ref, { members: ['ana', 'bia', 'eve'] }));
     await expectDenied(updateDoc(ref, { name: 'Mine now' }));
+    await expectDenied(updateDoc(ref, { names: { ana: 'Ana' } }));
+    await expectDenied(updateDoc(doc(as('eve'), 'groups', code), { members: ['ana', 'bia', 'eve'] }));
+    await expectDenied(
+      setDoc(doc(as('eve'), 'groups', 'EVE234'), { code: 'EVE234', name: 'No name', members: ['eve'], names: {}, createdAt: serverTimestamp() })
+    );
+    await expectDenied(readScores('eve', 'ZZZZZZ'));
   });
 
   it('stops at 20 friends', async () => {

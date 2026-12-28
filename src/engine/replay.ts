@@ -13,6 +13,11 @@ export interface ReplayLog {
   start: GameState;
   /** `at` is the actionCounter of the board the action was taken on, so undo knows what to drop. */
   actions: { at: number; action: ReplayAction }[];
+  /**
+   * Missing on logs from before the AI weighed position on the Gray Wall, and before a First Player
+   * marker taken with a full Floor counted. Those matches would replay with different boards.
+   */
+  engine?: 2;
 }
 
 export interface ReplayStep {
@@ -40,7 +45,7 @@ export interface ReplayReview {
 }
 
 export function startReplayLog(start: GameState): ReplayLog {
-  return { start, actions: [] };
+  return { start, actions: [], engine: 2 };
 }
 
 function actionBetween(prev: GameState, next: GameState): ReplayAction | null {
@@ -109,12 +114,17 @@ function applyAction(state: GameState, action: ReplayAction): GameState {
 
 /** Every board of the match, or null when the log does not replay cleanly under the current rules. */
 export function buildReplaySteps(log: ReplayLog): ReplayStep[] | null {
+  const isOldEngine = log.engine === undefined;
+  if (isOldEngine && log.start.variant === 'variant' && log.start.players.some((p) => p.isAI)) return null;
   const steps: ReplayStep[] = [];
   let state = log.start;
   for (const { action } of log.actions) {
     const after = applyAction(state, action);
     // The engine returns the same board when it refuses an action
     if (after === state) return null;
+    if (isOldEngine && after.lastRoundRecap?.summaries.some((s) => s.tookFirstMarker && !s.floorItems.includes('first'))) {
+      return null;
+    }
     steps.push({ before: state, action, after });
     state = after;
   }
