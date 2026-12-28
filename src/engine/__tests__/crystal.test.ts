@@ -1,28 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { GameState, TileColor, WallVariant } from '../../types/game';
 
-// Made-up printed spaces, so the rules can be tested on their own. These are not the real boards.
-vi.mock('../crystalLayouts', () => ({
-  CRYSTAL_LAYOUTS: {
-    crystal_double: [
-      [null, 'blue', null, null, null],
-      [null, null, null, 'yellow', null],
-      ['red', null, null, null, null],
-      [null, null, null, null, 'black'],
-      [null, null, 'teal', null, null],
-    ],
-    crystal_bonus: [
-      ['blue', null, null, null, null],
-      [null, null, null, 'yellow', null],
-      [null, null, 'teal', null, null],
-      [null, 'red', null, null, null],
-      [null, null, null, null, 'black'],
-    ],
-  },
-}));
-
 import { chooseAIMove, chooseAIWallCol } from '../ai';
-import { getPrintedColor, PLAYABLE_VARIANTS } from '../boards';
+import { getPrintedColor } from '../boards';
+import { TILE_COLORS } from '../constants';
 import { applyDraftMove, applyWallColumnChoice, continueFromRoundRecap, createNewGame } from '../gameReducer';
 import { calculateFinalBonuses, calculateFloorPenalty, getLegalWallCols, scoreWallPlacement } from '../rules';
 import { isValidGameState } from '../storage';
@@ -46,33 +27,36 @@ const finishDraft = (s: GameState) =>
   applyDraftMove(s, { source: { kind: 'center' }, color: 'red', target: { kind: 'floor' } });
 
 describe('Crystal Mosaic', () => {
-  it('offers both sides once their layouts are known', () => {
-    expect(PLAYABLE_VARIANTS).toEqual(['standard', 'variant', ...SIDES]);
+  it('prints each color once on both sides', () => {
+    for (const side of SIDES) {
+      const printed = Array.from({ length: 25 }, (_, i) => getPrintedColor(side, Math.floor(i / 5), i % 5));
+      expect(printed.filter((c) => c !== null).sort()).toEqual([...TILE_COLORS].sort());
+    }
   });
 
   it('keeps printed spaces for their own color, which may still go elsewhere in the row', () => {
-    expect(getLegalWallCols(emptyWall(), 'crystal_double', 0, 'red')).toEqual([0, 2, 3, 4]);
-    expect(getLegalWallCols(emptyWall(), 'crystal_double', 0, 'blue')).toEqual([0, 1, 2, 3, 4]);
+    expect(getLegalWallCols(emptyWall(), 'crystal_double', 0, 'red')).toEqual([0, 1, 2, 4]);
+    expect(getLegalWallCols(emptyWall(), 'crystal_double', 0, 'black')).toEqual([0, 1, 2, 3, 4]);
     const wall = emptyWall();
-    wall[3][1] = 'blue';
-    expect(getLegalWallCols(wall, 'crystal_double', 0, 'blue')).toEqual([0, 2, 3, 4]);
+    wall[3][3] = 'black';
+    expect(getLegalWallCols(wall, 'crystal_double', 0, 'black')).toEqual([0, 1, 2, 4]);
   });
 
   it('doubles the rulebook example of a run of 3 across and 2 down to 10 points', () => {
     const wall = emptyWall();
-    wall[1][1] = 'red';
-    wall[1][2] = 'blue';
-    wall[0][3] = 'teal';
-    wall[1][3] = 'yellow';
-    expect(scoreWallPlacement(wall, 1, 3, 'crystal_double')).toMatchObject({ points: 10, doubled: true });
-    expect(scoreWallPlacement(wall, 1, 3, 'crystal_bonus')).toMatchObject({ points: 5, doubled: false });
-    expect(scoreWallPlacement(wall, 1, 2, 'crystal_double')).toMatchObject({ points: 3, doubled: false });
+    wall[2][0] = 'red';
+    wall[2][1] = 'blue';
+    wall[1][2] = 'black';
+    wall[2][2] = 'yellow';
+    expect(scoreWallPlacement(wall, 2, 2, 'crystal_double')).toMatchObject({ points: 10, doubled: true });
+    expect(scoreWallPlacement(wall, 2, 2, 'crystal_bonus')).toMatchObject({ points: 5, doubled: false });
+    expect(scoreWallPlacement(wall, 2, 1, 'crystal_double')).toMatchObject({ points: 3, doubled: false });
   });
 
   it('carries a doubled score into the total and the round recap', () => {
-    const choice = finishDraft(readyToTile('crystal_double', 1, 'yellow'));
-    expect(choice.pendingWallChoice?.legalCols).toContain(3);
-    const doubled = applyWallColumnChoice(choice, 3);
+    const choice = finishDraft(readyToTile('crystal_double', 2, 'yellow'));
+    expect(choice.pendingWallChoice?.legalCols).toContain(2);
+    const doubled = applyWallColumnChoice(choice, 2);
     expect(doubled.players[0].score).toBe(2);
     expect(doubled.lastRoundRecap!.summaries[0].placements[0]).toMatchObject({ points: 2, doubled: true });
     const plain = applyWallColumnChoice(choice, 0);
@@ -83,7 +67,7 @@ describe('Crystal Mosaic', () => {
   it('breaks a finished line onto the floor when only another color\'s printed space is left', () => {
     const s = readyToTile('crystal_double', 0, 'red');
     const { wall } = s.players[0];
-    wall[2][0] = wall[1][2] = wall[3][3] = wall[4][4] = 'red';
+    wall[2][0] = wall[1][1] = wall[3][2] = wall[4][4] = 'red';
     const end = finishDraft(s);
     expect(end.phase).toBe('round_recap');
     expect(end.players[0].wall[0]).toEqual([null, null, null, null, null]);
@@ -110,13 +94,30 @@ describe('Crystal Mosaic', () => {
   });
 
   it('has the AI take a matching printed space rather than waste it', () => {
-    for (const side of SIDES) {
+    for (const [side, row, col] of [['crystal_double', 3, 4], ['crystal_bonus', 1, 1]] as const) {
       const s = createNewGame({ mode: 'solo', variant: side, playerCount: 2, seed: 1 });
-      const cols = getLegalWallCols(s.players[1].wall, side, 1, 'yellow');
-      expect(cols).toHaveLength(5);
-      expect(chooseAIWallCol(s, 1, 1, 'yellow', cols, 'artisan')).toBe(3);
+      const cols = getLegalWallCols(s.players[1].wall, side, row, 'blue');
+      expect(chooseAIWallCol(s, 1, row, 'blue', cols, 'artisan')).toBe(col);
     }
   });
+
+  it('lets the Master beat the Artisan on both sides', () => {
+    for (const side of SIDES) {
+      let wins = 0;
+      for (let game = 0; game < 4; game++) {
+        const master = game % 2;
+        let s = createNewGame({ mode: 'solo', variant: side, playerCount: 2, seed: game + 1 });
+        s.players.forEach((p) => (p.isAI = true));
+        for (let i = 0; i < 1500 && s.phase !== 'game_over'; i++) {
+          if (s.phase === 'drafting') s = applyDraftMove(s, chooseAIMove(s, s.activePlayerIndex === master ? 'master' : 'artisan')!);
+          else s = continueFromRoundRecap(s);
+        }
+        expect(s.phase).toBe('game_over');
+        if (s.winnerIndices.includes(master)) wins++;
+      }
+      expect(wins, side).toBeGreaterThanOrEqual(3);
+    }
+  }, 60_000);
 
   it('plays full verified online games that respect the printed spaces', () => {
     const names = ['Ana', 'Bruno', 'Clara', 'Davi'];

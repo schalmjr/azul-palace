@@ -6,7 +6,9 @@ import {
   FLOOR_PENALTIES,
   STANDARD_WALL,
 } from './constants';
-import { CRYSTAL_LAYOUTS, type PrintedSpaces } from './crystalLayouts';
+
+/** 5x5 board art: the color printed on each space, or null where any color may go. */
+type PrintedSpaces = readonly (readonly (TileColor | null)[])[];
 
 /** Everything that differs between player boards. */
 export interface BoardRules {
@@ -29,17 +31,34 @@ const CLASSIC = {
 
 const CRYSTAL_FLOOR_PENALTIES: readonly number[] = [-1, 0, -1, -2, -1, -2, -3];
 
+/** Copied from the official rulebook. The physical game's white tile is `teal` here. */
+const DOUBLE_SPACES: PrintedSpaces = [
+  [null, null, null, 'black', null],
+  ['teal', null, null, null, null],
+  [null, null, 'yellow', null, null],
+  [null, null, null, null, 'blue'],
+  [null, 'red', null, null, null],
+];
+
+const BIG_BONUSES: PrintedSpaces = [
+  [null, null, null, null, null],
+  [null, 'blue', null, 'red', null],
+  [null, null, 'teal', null, null],
+  [null, 'black', null, 'yellow', null],
+  [null, null, null, null, null],
+];
+
 const BOARDS: Record<WallVariant, BoardRules> = {
   standard: { ...CLASSIC, printed: STANDARD_WALL },
   variant: { ...CLASSIC, printed: null },
   crystal_double: {
     ...CLASSIC,
-    printed: CRYSTAL_LAYOUTS.crystal_double,
+    printed: DOUBLE_SPACES,
     printedMultiplier: 2,
     floorPenalties: CRYSTAL_FLOOR_PENALTIES,
   },
   crystal_bonus: {
-    printed: CRYSTAL_LAYOUTS.crystal_bonus,
+    printed: BIG_BONUSES,
     printedMultiplier: 1,
     floorPenalties: CRYSTAL_FLOOR_PENALTIES,
     rowBonus: 3,
@@ -60,7 +79,4 @@ export function isCrystalVariant(variant: WallVariant): boolean {
   return variant === 'crystal_double' || variant === 'crystal_bonus';
 }
 
-/** Boards that can be played now: a Crystal Mosaic side needs its printed layout first. */
-export const PLAYABLE_VARIANTS: readonly WallVariant[] = (Object.keys(BOARDS) as WallVariant[]).filter(
-  (v) => !isCrystalVariant(v) || BOARDS[v].printed !== null
-);
+export const WALL_VARIANTS = Object.keys(BOARDS) as readonly WallVariant[];

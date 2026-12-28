@@ -1,6 +1,5 @@
 import React from 'react';
 import { useLocale } from '../i18n';
-import { isCrystalVariant, PLAYABLE_VARIANTS } from '../engine/boards';
 import { AzulejoTile } from './AzulejoTile';
 import { ModalDialog } from './ModalDialog';
 
@@ -119,37 +118,33 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
           </p>
         </section>
 
-        {PLAYABLE_VARIANTS.some(isCrystalVariant) && (
-          <section>
-            <h2 className="text-base font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
-              {pt ? '5. Expansão Mosaico de Cristal' : '5. Crystal Mosaic Expansion'}
-            </h2>
-            <ul className="list-disc pl-5 space-y-1">
-              <li>
-                {pt
-                  ? 'Você escolhe a coluna de cada azulejo, como na Parede Cinza, mas os espaços coloridos só aceitam a própria cor.'
-                  : 'You choose the column for each tile, as on the Gray Wall, but colored spaces only take their own color.'}
-              </li>
-              <li>
-                {pt
-                  ? 'Espaços em Dobro: um azulejo colocado em um espaço ×2 vale o dobro dos pontos.'
-                  : 'Double Spaces: a tile placed on a ×2 space scores double its points.'}
-              </li>
-              {PLAYABLE_VARIANTS.includes('crystal_bonus') && (
-                <li>
-                  {pt
-                    ? 'Superbônus: +3 por linha, +10 por coluna e +12 por cor completa.'
-                    : 'Big Bonuses: +3 per row, +10 per column, and +12 per full color.'}
-                </li>
-              )}
-              <li>
-                {pt
-                  ? 'O Chão é mais leve (-1, 0, -1, -2, -1, -2, -3).'
-                  : 'The Floor Line is gentler (-1, 0, -1, -2, -1, -2, -3).'}
-              </li>
-            </ul>
-          </section>
-        )}
+        <section>
+          <h2 className="text-base font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
+            {pt ? '5. Expansão Mosaico de Cristal' : '5. Crystal Mosaic Expansion'}
+          </h2>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>
+              {pt
+                ? 'Você escolhe a coluna de cada azulejo, como na Parede Cinza, mas os espaços coloridos só aceitam a própria cor.'
+                : 'You choose the column for each tile, as on the Gray Wall, but colored spaces only take their own color.'}
+            </li>
+            <li>
+              {pt
+                ? 'Espaços em Dobro: um azulejo colocado em um espaço ×2 vale o dobro dos pontos.'
+                : 'Double Spaces: a tile placed on a ×2 space scores double its points.'}
+            </li>
+            <li>
+              {pt
+                ? 'Superbônus: +3 por linha, +10 por coluna e +12 por cor completa.'
+                : 'Big Bonuses: +3 per row, +10 per column, and +12 per full color.'}
+            </li>
+            <li>
+              {pt
+                ? 'O Chão é mais leve nos dois tabuleiros (-1, 0, -1, -2, -1, -2, -3).'
+                : 'The Floor Line is gentler on both boards (-1, 0, -1, -2, -1, -2, -3).'}
+            </li>
+          </ul>
+        </section>
       </div>
     </ModalDialog>
   );

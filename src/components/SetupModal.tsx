@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { AIDifficulty, NewGameOptions, PlayerCount, WallVariant } from '../types/game';
-import { PLAYABLE_VARIANTS } from '../engine/boards';
+import { WALL_VARIANTS } from '../engine/boards';
 import { DIFFICULTY_LABELS, useLocale, WALL_LABELS } from '../i18n';
 import { ModalDialog } from './ModalDialog';
 
@@ -175,7 +175,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({ open, onClose, onStart }
             {pt ? 'Lado do Tabuleiro' : 'Board Side'}
           </label>
           <div className="grid grid-cols-2 gap-2">
-            {PLAYABLE_VARIANTS.map((v) => (
+            {WALL_VARIANTS.map((v) => (
               <button
                 key={v}
                 type="button"

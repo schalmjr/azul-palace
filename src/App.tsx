@@ -10,7 +10,8 @@ import {
   dismissHandoff,
   toggleCoachHints,
 } from './engine/gameReducer';
-import { chooseAIMove, chooseAIWallCol, getCoachSuggestion } from './engine/ai';
+import { chooseAIWallCol, type CoachAdvice } from './engine/ai';
+import { thinkOfAdvice, thinkOfMove } from './engine/thinking';
 import { getDailySeed, getTodayKey } from './engine/daily';
 import {
   createSaveId,
@@ -319,15 +320,19 @@ export const App: React.FC = () => {
     const delay = prefs.motion === 'off' ? 120 : prefs.motion === 'fast' ? 320 : 720;
 
     if (state.phase === 'drafting') {
-      const timer = window.setTimeout(() => {
-        const move = chooseAIMove(state, active.aiDifficulty ?? 'artisan');
-        if (!move) return;
+      // Think during the pause before the move, so a longer thought does not add to it
+      let current = true;
+      const pause = new Promise((resolve) => window.setTimeout(resolve, delay));
+      void Promise.all([thinkOfMove(state, active.aiDifficulty ?? 'artisan'), pause]).then(([move]) => {
+        if (!current || !move) return;
         const next = applyDraftMove(state, move);
         setLocalBundle((prev) => (prev ? { state: next, history: prev.history } : null));
         if (move.target.kind === 'floor') soundFx.playFloorDrop();
         else soundFx.playTilePlace(2);
-      }, delay);
-      return () => window.clearTimeout(timer);
+      });
+      return () => {
+        current = false;
+      };
     }
 
     if (state.phase === 'wall_choice' && state.pendingWallChoice) {
@@ -476,10 +481,18 @@ export const App: React.FC = () => {
   }, [state, isOnlineGame, activeRoom, user]);
 
   // Coach suggestion for active human player
-  const coachAdvice = useMemo(() => {
-    if (!state || !state.coachEnabled || !canInteractNow || state.phase !== 'drafting') return null;
-    return getCoachSuggestion(state);
-  }, [state, canInteractNow]);
+  const coachActive = Boolean(state?.coachEnabled && canInteractNow && state.phase === 'drafting');
+  const [coachThought, setCoachThought] = useState<{ state: GameState; advice: CoachAdvice | null } | null>(null);
+  useEffect(() => {
+    if (!state || !coachActive) return;
+    let current = true;
+    void thinkOfAdvice(state).then((advice) => current && setCoachThought({ state, advice }));
+    return () => {
+      current = false;
+    };
+  }, [state, coachActive]);
+  // Advice for an earlier position must never show on the current one
+  const coachAdvice = coachActive && coachThought?.state === state ? coachThought.advice : null;
 
   const handleSelectTile = (draft: SelectedDraft | null) => {
     setSelected(draft);
@@ -888,7 +901,7 @@ export const App: React.FC = () => {
                   />
 
                   {/* Coach Hint Card */}
-                  {coachAdvice && !isPhone && (
+                  {coachActive && !isPhone && (
                     <div
                       className="surface-card rounded-2xl p-3.5 space-y-2"
                       style={{ borderColor: showCoachMove ? 'var(--border-strong)' : 'var(--border-subtle)' }}
@@ -914,7 +927,7 @@ export const App: React.FC = () => {
                       </div>
                       {showCoachMove ? (
                         <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                          {pt ? coachAdvice.reasonPt : coachAdvice.reasonEn}
+                          {coachAdvice ? (pt ? coachAdvice.reasonPt : coachAdvice.reasonEn) : pt ? 'Pensando…' : 'Thinking…'}
                         </p>
                       ) : (
                         <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -956,7 +969,7 @@ export const App: React.FC = () => {
                       landing={isLanding}
                       selected={selected}
                       coach={
-                        isPhone && coachAdvice
+                        isPhone && coachActive
                           ? {
                               advice: coachAdvice,
                               revealed: showCoachMove,

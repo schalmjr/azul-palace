@@ -10,7 +10,7 @@ import {
   type OnlineRoom,
 } from '../firebase/rooms';
 import { getStandaloneUrl, isEmbeddedFrame } from '../firebase/client';
-import { PLAYABLE_VARIANTS } from '../engine/boards';
+import { WALL_VARIANTS } from '../engine/boards';
 import { useLocale, WALL_LABELS } from '../i18n';
 import { ModalDialog } from './ModalDialog';
 
@@ -271,7 +271,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
                 className="w-full px-2.5 py-2 rounded-lg border text-xs"
                 style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
               >
-                {PLAYABLE_VARIANTS.map((v) => (
+                {WALL_VARIANTS.map((v) => (
                   <option key={v} value={v}>
                     {WALL_LABELS[pt ? 'pt-BR' : 'en'][v].name}
                   </option>

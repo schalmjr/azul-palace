@@ -2,12 +2,15 @@ import type { AIDifficulty, DraftMove, GameState, PlayerState, TileColor, WallVa
 import { getBoard, getPrintedColor } from './boards';
 import { BONUS_COMPLETE_COL, BONUS_COMPLETE_COLOR, BONUS_COMPLETE_ROW, WALL_SIZE } from './constants';
 import {
-  countTilesInSource,
   getLegalDraftMoves,
   getLegalWallCols,
   previewDraftMove,
   scoreWallPlacement,
 } from './rules';
+import { searchBestMove, type SearchLimits } from './search';
+
+/** How far the Master and the Coach think. The time limit only matters on slow phones. */
+const MASTER_LIMITS: SearchLimits = { maxNodes: 30_000, maxMs: 700 };
 
 export interface CoachAdvice {
   move: DraftMove;
@@ -73,40 +76,7 @@ function strategicSlotValue(player: PlayerState, variant: WallVariant, row: numb
   return centerBonus + colBonusProgress + rowBonusProgress + colorBonusProgress - wastePenalty;
 }
 
-/** Estimate how badly an opponent wants this color or could be forced to eat Floor tiles. */
-function opponentImpactScore(state: GameState, playerIndex: number, move: DraftMove): number {
-  let bonus = 0;
-  const count = countTilesInSource(state, move.source, move.color);
-
-  // Hate-draft bonus: if an opponent already has an open pattern line of this color needing <= count tiles
-  for (let i = 0; i < state.players.length; i++) {
-    if (i === playerIndex) continue;
-    const opp = state.players[i];
-    for (const line of opp.patternLines) {
-      if (line.color === move.color && line.count > 0 && line.count < line.capacity) {
-        const needed = line.capacity - line.count;
-        if (count >= needed) bonus += 1.6;
-        else bonus += 0.7;
-      }
-    }
-  }
-
-  // Penalize spilling huge desirable clusters to the Center if from a factory
-  if (move.source.kind === 'factory') {
-    const f = state.factories[move.source.index];
-    const spillCounts: Partial<Record<TileColor, number>> = {};
-    for (const t of f) {
-      if (t !== move.color) spillCounts[t] = (spillCounts[t] ?? 0) + 1;
-    }
-    for (const c of Object.values(spillCounts)) {
-      if (c && c >= 3) bonus -= 0.7;
-    }
-  }
-
-  return bonus;
-}
-
-/** Score a legal move from `playerIndex`'s perspective. */
+/** Score a legal move from `playerIndex`'s perspective, looking only at this turn. The Master searches ahead instead. */
 export function evaluateMove(
   state: GameState,
   playerIndex: number,
@@ -152,18 +122,13 @@ export function evaluateMove(
     score += player.floor.length <= 1 ? 1.5 : 0.4;
   }
 
-  // 4. Strategic wall position (columns, sets, center adjacency) for Artisan & Master
+  // 4. Strategic wall position (columns, sets, center adjacency) for Artisan
   if (difficulty !== 'apprentice') {
     const cols = getLegalWallCols(player.wall, state.variant, row, move.color);
     if (cols.length > 0) {
       const bestPos = Math.max(...cols.map((c) => strategicSlotValue(player, state.variant, row, c, move.color)));
-      score += bestPos * (difficulty === 'master' ? 1.15 : 0.65);
+      score += bestPos * 0.65;
     }
-  }
-
-  // 5. Opponent awareness / hate-drafting for Master
-  if (difficulty === 'master') {
-    score += opponentImpactScore(state, playerIndex, move);
   }
 
   return score;
@@ -171,16 +136,14 @@ export function evaluateMove(
 
 /** Choose a move for an AI opponent based on difficulty. */
 export function chooseAIMove(state: GameState, difficulty: AIDifficulty): DraftMove | null {
+  if (difficulty === 'master') return searchBestMove(state, MASTER_LIMITS)?.move ?? null;
+
   const moves = getLegalDraftMoves(state, state.activePlayerIndex);
   if (moves.length === 0) return null;
 
   const scored = moves
     .map((move) => ({ move, score: evaluateMove(state, state.activePlayerIndex, move, difficulty) }))
     .sort((a, b) => b.score - a.score);
-
-  if (difficulty === 'master') {
-    return scored[0].move;
-  }
 
   if (difficulty === 'artisan') {
     // Pick among top 2 moves if very close in value
@@ -221,19 +184,9 @@ export function chooseAIWallCol(
 
 /** Generate an actionable, plain-language bilingual Coach suggestion for the active human player. */
 export function getCoachSuggestion(state: GameState): CoachAdvice | null {
-  if (state.phase !== 'drafting') return null;
-  const moves = getLegalDraftMoves(state, state.activePlayerIndex);
-  if (moves.length === 0) return null;
-
-  let bestMove = moves[0];
-  let bestScore = -Infinity;
-  for (const move of moves) {
-    const s = evaluateMove(state, state.activePlayerIndex, move, 'master');
-    if (s > bestScore) {
-      bestScore = s;
-      bestMove = move;
-    }
-  }
+  const best = searchBestMove(state, MASTER_LIMITS);
+  if (!best) return null;
+  const { move: bestMove, value: bestScore } = best;
 
   const preview = previewDraftMove(state, state.activePlayerIndex, bestMove);
   const cEn = COLOR_EN[bestMove.color];
@@ -242,6 +195,15 @@ export function getCoachSuggestion(state: GameState): CoachAdvice | null {
   const srcPt = bestMove.source.kind === 'factory' ? `Fábrica ${bestMove.source.index + 1}` : 'o Centro';
 
   if (bestMove.target.kind === 'floor') {
+    const hasOpenLine = getLegalDraftMoves(state).some((m) => m.target.kind === 'line');
+    if (hasOpenLine) {
+      return {
+        move: bestMove,
+        score: bestScore,
+        reasonEn: `Take ${preview.tileCount} ${cEn} from ${srcEn} straight to the Floor (-${preview.floorPenaltyDelta} pts): looking ahead, filling a row now would cost you more.`,
+        reasonPt: `Leve ${preview.tileCount} ${cPt} de ${srcPt} direto ao Chão (-${preview.floorPenaltyDelta} pts): olhando adiante, preencher uma linha agora custaria mais.`,
+      };
+    }
     return {
       move: bestMove,
       score: bestScore,
@@ -264,10 +226,13 @@ export function getCoachSuggestion(state: GameState): CoachAdvice | null {
 
   const firstEn = preview.takesFirstMarker ? ' and secures the First Player marker for next round' : '';
   const firstPt = preview.takesFirstMarker ? ' e garante o Marcador de 1º Jogador na próxima rodada' : '';
+  // The First Player marker always costs a Floor space, so only spilled tiles count as untidy
+  const buildEn = preview.overflowToFloor > 0 ? `builds toward your wall for -${preview.floorPenaltyDelta} on the Floor` : 'builds cleanly toward your wall';
+  const buildPt = preview.overflowToFloor > 0 ? `avança para sua parede por -${preview.floorPenaltyDelta} no Chão` : 'avança de forma limpa para sua parede';
   return {
     move: bestMove,
     score: bestScore,
-    reasonEn: `Take ${preview.tileCount} ${cEn} from ${srcEn} → Row ${rowNum}: builds cleanly toward your wall${firstEn}.`,
-    reasonPt: `Pegue ${preview.tileCount} ${cPt} de ${srcPt} → Linha ${rowNum}: avança de forma limpa para sua parede${firstPt}.`,
+    reasonEn: `Take ${preview.tileCount} ${cEn} from ${srcEn} → Row ${rowNum}: ${buildEn}${firstEn}.`,
+    reasonPt: `Pegue ${preview.tileCount} ${cPt} de ${srcPt} → Linha ${rowNum}: ${buildPt}${firstPt}.`,
   };
 }
