@@ -215,7 +215,11 @@ export const App: React.FC = () => {
       activeRoomCode,
       (room) => {
         setActiveRoom(room);
-        if (room?.status === 'playing' && (prevStatus === null || prevStatus === 'lobby')) {
+        const matchStarted = room?.status === 'playing' && (prevStatus === null || prevStatus === 'lobby');
+        // After an update, a finished match returns to its result or to the question of confirming it
+        const resumedEnding =
+          activeRoomCode === resume && prevStatus === null && (room?.status === 'pending_over' || room?.status === 'over');
+        if (matchStarted || resumedEnding) {
           setScreen('game');
         }
         prevStatus = room?.status ?? null;
@@ -223,7 +227,7 @@ export const App: React.FC = () => {
       () => {}
     );
     return () => unsub();
-  }, [user, activeRoomCode]);
+  }, [user, activeRoomCode, resume]);
 
   // Replay the table's moves through the game rules and warn about any that break them
   const [tableWarnings, setTableWarnings] = useState<TableWarning[]>([]);

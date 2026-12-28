@@ -27,6 +27,7 @@ import {
   checkPatternLineLegality,
   determineWinners,
   getLegalWallCols,
+  canCompleteAnyRow,
   hasCompletedAnyRow,
   isDraftingPhaseComplete,
   scoreWallPlacement,
@@ -328,7 +329,9 @@ function finishWallTilingPhase(
     }
   }
 
-  const triggersGameEnd = players.some((p) => hasCompletedAnyRow(p.wall));
+  // The rulebook has no ending for walls where nobody can complete a row anymore, so the match ends there too
+  const triggersGameEnd =
+    players.some((p) => hasCompletedAnyRow(p.wall)) || !players.some((p) => canCompleteAnyRow(p.wall, state.variant));
 
   let finalBonuses: FinalBonusBreakdown[] | null = null;
   let winnerIndices: number[] = [];
