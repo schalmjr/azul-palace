@@ -1,0 +1,229 @@
+import React from 'react';
+import type { User } from 'firebase/auth';
+import type { GameState } from '../types/game';
+import { formatDayKey, getTodayKey } from '../engine/daily';
+import { getDailyStreak, loadRecords } from '../engine/records';
+import { isRoomMyTurn, type OnlineRoom } from '../firebase/rooms';
+import { toggleLocale, useLocale } from '../i18n';
+import { AzulejoTile } from './AzulejoTile';
+
+interface HomePageProps {
+  activeGame: GameState | null;
+  user: User | null;
+  myRooms: OnlineRoom[];
+  onContinue: () => void;
+  onStartTutorial: () => void;
+  onStartDaily: () => void;
+  onOpenSetup: () => void;
+  onOpenOnline: () => void;
+  onOpenRules: () => void;
+  onOpenSaves: () => void;
+  onOpenRecords: () => void;
+  onOpenSettings: () => void;
+}
+
+export const HomePage: React.FC<HomePageProps> = ({
+  activeGame,
+  user,
+  myRooms,
+  onContinue,
+  onStartTutorial,
+  onStartDaily,
+  onOpenSetup,
+  onOpenOnline,
+  onOpenRules,
+  onOpenSaves,
+  onOpenRecords,
+  onOpenSettings,
+}) => {
+  const locale = useLocale();
+  const pt = locale === 'pt-BR';
+  const today = getTodayKey();
+  const dailyStatus = getDailyStreak(loadRecords().matches, today);
+  const myTurnRooms = user ? myRooms.filter((r) => isRoomMyTurn(r, user.uid)).length : 0;
+
+  return (
+    <main className="min-h-[100dvh] flex flex-col items-center justify-center px-4 py-8 sm:py-12">
+      <div className="w-full max-w-lg space-y-6">
+        {/* Top utility row */}
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={toggleLocale}
+            className="text-xs font-bold px-3 py-1.5 rounded-full border cursor-pointer hover:bg-white/10"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+          >
+            🌐 {pt ? 'PT-BR → EN' : 'EN → PT-BR'}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="text-xs font-semibold px-3 py-1.5 rounded-full border cursor-pointer hover:bg-white/10"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+          >
+            🎨 {pt ? 'Temas & Som' : 'Themes & Audio'}
+          </button>
+        </div>
+
+        {/* Royal Palace Emblem & Title */}
+        <header className="text-center space-y-3">
+          <div className="flex items-center justify-center gap-2" aria-hidden="true">
+            <AzulejoTile color="blue" size="sm" />
+            <AzulejoTile color="yellow" size="md" />
+            <AzulejoTile color="red" size="sm" />
+            <AzulejoTile color="teal" size="md" />
+            <AzulejoTile color="black" size="sm" />
+          </div>
+          <div>
+            <h1 className="text-4xl sm:text-5xl font-display font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+              Azul Palace
+            </h1>
+            <p className="text-sm sm:text-base mt-1.5 max-w-md mx-auto" style={{ color: 'var(--text-secondary)' }}>
+              {pt
+                ? 'Aprenda e jogue o clássico jogo de azulejos portugueses no computador, iPad ou celular.'
+                : 'Learn and play the classic Portuguese tile-drafting board game on computer, iPad, or phone.'}
+            </p>
+          </div>
+        </header>
+
+        {/* Primary Action Cards */}
+        <div className="space-y-2.5">
+          {activeGame && activeGame.phase !== 'game_over' && (
+            <button
+              type="button"
+              onClick={onContinue}
+              className="w-full rounded-2xl px-5 py-4 text-left shadow-xl transition-transform active:scale-[0.99] cursor-pointer flex items-center justify-between gap-3"
+              style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+            >
+              <div>
+                <div className="text-base sm:text-lg font-bold">
+                  {pt ? 'Continuar Partida' : 'Continue Match'}
+                </div>
+                <div className="text-xs opacity-85 mt-0.5">
+                  {pt ? 'Rodada' : 'Round'} {activeGame.round} ·{' '}
+                  {activeGame.tutorialActive
+                    ? 'Tutorial'
+                    : activeGame.dailyKey
+                      ? `${pt ? 'Desafio Diário' : 'Daily Challenge'}`
+                      : activeGame.players.map((p) => p.name).join(' vs. ')}
+                </div>
+              </div>
+              <span className="text-xl font-bold" aria-hidden="true">→</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenSetup}
+            className="w-full rounded-2xl px-5 py-4 text-left border shadow-md transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
+            style={{
+              background: !activeGame || activeGame.phase === 'game_over' ? 'var(--accent-primary)' : 'var(--bg-surface)',
+              color: !activeGame || activeGame.phase === 'game_over' ? 'var(--accent-primary-ink)' : 'var(--text-primary)',
+              borderColor: 'var(--border-strong)',
+            }}
+          >
+            <div>
+              <div className="text-base sm:text-lg font-bold">
+                {pt ? 'Nova Partida (Solo vs. IA / Local)' : 'New Game (Solo vs. AI / Pass & Play)'}
+              </div>
+              <div className="text-xs opacity-80 mt-0.5">
+                {pt
+                  ? '2 a 4 jogadores · Parede Padrão ou Cinza · 3 níveis de IA'
+                  : '2–4 players · Standard or Gray Wall · 3 AI difficulties'}
+              </div>
+            </div>
+            <span className="text-xl" aria-hidden="true">🏛️</span>
+          </button>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={onStartTutorial}
+              className="surface-card rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer"
+            >
+              <div className="flex items-center justify-between">
+                <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                  🎓 {pt ? 'Aprender Jogando' : 'Guided Tutorial'}
+                </strong>
+              </div>
+              <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                {pt ? 'Primeira rodada passo a passo com dicas.' : 'Interactive step-by-step first round.'}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={onStartDaily}
+              className="surface-card rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                  📅 {pt ? 'Desafio Diário' : 'Daily Challenge'}
+                </strong>
+                {dailyStatus.streak > 0 && (
+                  <span className="text-[11px] font-bold text-amber-400">🔥 {dailyStatus.streak}</span>
+                )}
+              </div>
+              <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                {dailyStatus.playedToday
+                  ? `${pt ? 'Hoje' : 'Today'}: ${dailyStatus.todayScore} pts`
+                  : formatDayKey(today, locale)}
+              </p>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenOnline}
+            className="surface-card w-full rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
+          >
+            <div>
+              <div className="flex items-center gap-2">
+                <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                  🌍 {pt ? 'Jogar Online com Amigos' : 'Online Multiplayer Tables'}
+                </strong>
+                {myTurnRooms > 0 && (
+                  <span
+                    className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                    style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+                  >
+                    {myTurnRooms} {pt ? 'sua vez' : 'your turn'}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                {pt
+                  ? 'Crie uma mesa e compartilhe o código de 6 letras.'
+                  : 'Open a table and share a 6-character invite code.'}
+              </p>
+            </div>
+            <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
+          </button>
+        </div>
+
+        {/* Footer Links */}
+        <nav
+          aria-label={pt ? 'Mais opções' : 'More options'}
+          className="flex items-center justify-center flex-wrap gap-2 pt-2"
+        >
+          {[
+            [pt ? '📖 Regras' : '📖 Rules', onOpenRules],
+            [pt ? '💾 Salvos & Nuvem' : '💾 Saves & Sync', onOpenSaves],
+            [pt ? '🏆 Recordes' : '🏆 Records', onOpenRecords],
+          ].map(([label, fn], idx) => (
+            <button
+              key={idx}
+              type="button"
+              onClick={fn as () => void}
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer hover:bg-white/10"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+            >
+              {label as string}
+            </button>
+          ))}
+        </nav>
+      </div>
+    </main>
+  );
+};

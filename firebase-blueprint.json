@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "CloudSave": {
+      "title": "Cloud Save",
+      "description": "Cross-device synced game save or match history record owned by a single user. Document ID must start with {ownerId}_.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the save owner (immutable).",
+          "maxLength": 128
+        },
+        "kind": {
+          "type": "string",
+          "description": "Immutable type of synced document: active game, manual save slot, or match history.",
+          "enum": ["active", "slot", "records"]
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable title of the save.",
+          "maxLength": 80
+        },
+        "payload": {
+          "type": "string",
+          "description": "Serialized JSON payload of the Azul game state or records store.",
+          "maxLength": 200000
+        },
+        "round": {
+          "type": "integer",
+          "description": "Current round number for quick display."
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Timestamp in milliseconds when last updated."
+        }
+      },
+      "required": ["ownerId", "kind", "name", "payload", "round", "updatedAt"]
+    },
+    "OnlineRoom": {
+      "title": "Online Room",
+      "description": "Shared multiplayer Azul table for 2 to 4 players joined by a 6-character code, with two-party match-end confirmation.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "6-character uppercase room invite code.",
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle phase of the room.",
+          "enum": ["lobby", "playing", "pending_over", "over"]
+        },
+        "hostId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room creator.",
+          "maxLength": 128
+        },
+        "variant": {
+          "type": "string",
+          "description": "Wall variant for the match.",
+          "enum": ["standard", "variant"]
+        },
+        "owners": {
+          "type": "array",
+          "description": "Ordered list of seat owner UIDs (1 to 4 players)."
+        },
+        "names": {
+          "type": "array",
+          "description": "Ordered list of display names corresponding to owners."
+        },
+        "seats": {
+          "type": "array",
+          "description": "Current controlling UID for each seat (owner or away stand-in)."
+        },
+        "members": {
+          "type": "array",
+          "description": "UIDs of all players seated at the table."
+        },
+        "turn": {
+          "type": "integer",
+          "description": "Index of the active player seat (0..3)."
+        },
+        "round": {
+          "type": "integer",
+          "description": "Current game round."
+        },
+        "moves": {
+          "type": "integer",
+          "description": "Monotonically increasing move counter."
+        },
+        "pendingOverBy": {
+          "type": "string",
+          "description": "UID of the player who proposed finalization (empty unless status is pending_over).",
+          "maxLength": 128
+        },
+        "pendingStateJson": {
+          "type": "string",
+          "description": "Proposed final GameState JSON awaiting opponent confirmation (empty unless status is pending_over).",
+          "maxLength": 200000
+        },
+        "stateJson": {
+          "type": "string",
+          "description": "Committed undisputed GameState JSON (empty string while in lobby).",
+          "maxLength": 200000
+        },
+        "serverCreatedAt": {
+          "type": "string",
+          "description": "Immutable Firestore server timestamp stamped on room creation."
+        },
+        "serverUpdatedAt": {
+          "type": "string",
+          "description": "Firestore server timestamp enforced for move freshness and 180s away-player timeout."
+        }
+      },
+      "required": [
+        "code",
+        "status",
+        "hostId",
+        "variant",
+        "owners",
+        "names",
+        "seats",
+        "members",
+        "turn",
+        "round",
+        "moves",
+        "pendingOverBy",
+        "pendingStateJson",
+        "stateJson",
+        "serverCreatedAt",
+        "serverUpdatedAt"
+      ]
+    },
+    "RoomMove": {
+      "title": "Room Move",
+      "description": "Immutable append-only move audit entry written atomically with each room move.",
+      "type": "object",
+      "properties": {
+        "moveNumber": {
+          "type": "integer",
+          "description": "Monotonic move number matching document ID."
+        },
+        "actorId": {
+          "type": "string",
+          "description": "UID of the active turn player who submitted the move.",
+          "maxLength": 128
+        },
+        "round": {
+          "type": "integer",
+          "description": "Game round after the move."
+        },
+        "stateJson": {
+          "type": "string",
+          "description": "Serialized GameState matching parent room stateJson.",
+          "maxLength": 200000
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Firestore server timestamp stamped at move commit."
+        }
+      },
+      "required": ["moveNumber", "actorId", "round", "stateJson", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/saves/{saveId}": {
+      "schema": "CloudSave",
+      "description": "Per-user cross-device synced saves and match records (ID prefixed with {ownerId}_)."
+    },
+    "/rooms/{roomCode}": {
+      "schema": "OnlineRoom",
+      "description": "Online 2-4 player Azul Palace tables."
+    },
+    "/rooms/{roomCode}/moves/{moveNum}": {
+      "schema": "RoomMove",
+      "description": "Immutable append-only move history for online tables."
+    }
+  }
+}

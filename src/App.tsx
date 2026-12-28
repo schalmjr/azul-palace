@@ -1,0 +1,952 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
+import type { DraftTarget, GameState, NewGameOptions } from './types/game';
+import {
+  applyDraftMove,
+  applyWallColumnChoice,
+  continueFromRoundRecap,
+  createNewGame,
+  createTutorialGame,
+  dismissHandoff,
+  toggleCoachHints,
+} from './engine/gameReducer';
+import { chooseAIMove, chooseAIWallCol, getCoachSuggestion } from './engine/ai';
+import { getDailySeed, getTodayKey } from './engine/daily';
+import {
+  createSaveId,
+  loadActiveGame,
+  persistActiveGame,
+  pushUndoHistory,
+  type SavedBundle,
+} from './engine/storage';
+import { recordFinishedMatch, type AchievementDef } from './engine/records';
+import { soundFx } from './engine/sound';
+import { applyTheme, loadTheme, type ThemeId } from './theme';
+import { usePreferences } from './preferences';
+import { TILE_LABELS, toggleLocale, useLocale } from './i18n';
+import { useIsPhone } from './phoneLayout';
+import { signInWithGoogle, signOutGoogle, subscribeAuth } from './firebase/client';
+import {
+  subscribeUserSaves,
+  uploadCloudRecords,
+  uploadCloudSave,
+  type CloudSaveDoc,
+} from './firebase/sync';
+import {
+  canConfirmMatchEnd,
+  canStandInForTurn,
+  formatRoomCode,
+  isRoomMyTurn,
+  normalizeRoomCode,
+  parseRoomState,
+  pushOnlineMove,
+  reclaimOwnSeat,
+  resolveOnlineMatchEnd,
+  standInForAwayPlayer,
+  subscribeMyRooms,
+  subscribeRoom,
+  type OnlineRoom,
+} from './firebase/rooms';
+import { HomePage } from './components/HomePage';
+import { FactoryArea, type SelectedDraft } from './components/FactoryArea';
+import { PlayerBoard } from './components/PlayerBoard';
+import { OpponentStrip } from './components/OpponentStrip';
+import { TutorialBanner } from './components/TutorialBanner';
+import { RoundRecapModal } from './components/RoundRecapModal';
+import { FinalScoreModal } from './components/FinalScoreModal';
+import { RulesModal } from './components/RulesModal';
+import { SetupModal } from './components/SetupModal';
+import { SettingsModal } from './components/SettingsModal';
+import { RecordsModal } from './components/RecordsModal';
+import { SavesModal } from './components/SavesModal';
+import { OnlineLobbyModal } from './components/OnlineLobbyModal';
+import { AzulejoTile } from './components/AzulejoTile';
+
+export const App: React.FC = () => {
+  const locale = useLocale();
+  const pt = locale === 'pt-BR';
+  const isPhone = useIsPhone();
+  const prefs = usePreferences();
+
+  // Initial deep-link check (?table=ABCDEF)
+  const [initialInvite] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const params = new URLSearchParams(window.location.search);
+    return normalizeRoomCode(params.get('table') ?? '') ?? '';
+  });
+
+  // Local active match & undo history
+  const [saveId, setSaveId] = useState<string>(() => loadActiveGame()?.id ?? createSaveId());
+  const [localBundle, setLocalBundle] = useState<SavedBundle | null>(() => loadActiveGame()?.bundle ?? null);
+  const [screen, setScreen] = useState<'home' | 'game'>('home');
+
+  // Visual theme & audio
+  const [theme, setTheme] = useState<ThemeId>(() => loadTheme());
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => soundFx.isEnabled());
+
+  // Firebase Auth, Cloud Sync, and Online Multiplayer
+  const [user, setUser] = useState<User | null>(null);
+  const [authNeedsBrowser, setAuthNeedsBrowser] = useState(false);
+  const [cloudSaves, setCloudSaves] = useState<CloudSaveDoc[]>([]);
+  const [myRooms, setMyRooms] = useState<OnlineRoom[]>([]);
+  const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
+  const [activeRoom, setActiveRoom] = useState<OnlineRoom | null>(null);
+
+  // Modals & transient UI
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [recordsOpen, setRecordsOpen] = useState(false);
+  const [savesOpen, setSavesOpen] = useState(false);
+  const [onlineOpen, setOnlineOpen] = useState<boolean>(() => Boolean(initialInvite));
+  const [finalModalOpen, setFinalModalOpen] = useState(false);
+  const [newAchievements, setNewAchievements] = useState<AchievementDef[]>([]);
+  const [selected, setSelected] = useState<SelectedDraft | null>(null);
+  const [viewingIndex, setViewingIndex] = useState<number>(0);
+  const [showCoachMove, setShowCoachMove] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | undefined>(undefined);
+  const recordedGamesRef = useRef<Set<string>>(new Set());
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+  };
+
+  // Apply theme on mount & change
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  // Auth listener & scoped Firestore subscriptions (ONLY after auth resolves!)
+  useEffect(() => {
+    let unsubSaves: (() => void) | null = null;
+    let unsubRooms: (() => void) | null = null;
+
+    const unsubAuth = subscribeAuth((nextUser) => {
+      setUser(nextUser);
+      unsubSaves?.();
+      unsubRooms?.();
+      unsubSaves = null;
+      unsubRooms = null;
+
+      if (!nextUser) {
+        setCloudSaves([]);
+        setMyRooms([]);
+        return;
+      }
+
+      unsubSaves = subscribeUserSaves(
+        nextUser.uid,
+        (saves) => setCloudSaves(saves),
+        () => {}
+      );
+      unsubRooms = subscribeMyRooms(
+        nextUser.uid,
+        (rooms) => setMyRooms(rooms),
+        () => {}
+      );
+    });
+
+    return () => {
+      unsubSaves?.();
+      unsubRooms?.();
+      unsubAuth();
+    };
+  }, []);
+
+  // Subscribe to currently selected online room
+  useEffect(() => {
+    if (!user || !activeRoomCode) {
+      setActiveRoom(null);
+      return;
+    }
+    const unsub = subscribeRoom(
+      activeRoomCode,
+      (room) => {
+        setActiveRoom(room);
+        if (room && room.status === 'playing') {
+          setScreen('game');
+        }
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [user, activeRoomCode]);
+
+  // Resolve the active GameState (either online room or local game)
+  const isOnlineGame = Boolean(activeRoom && activeRoom.status !== 'lobby' && activeRoom.stateJson);
+  const onlineState = useMemo(
+    () => (activeRoom ? parseRoomState(activeRoom) : null),
+    [activeRoom]
+  );
+  const state: GameState | null = isOnlineGame ? onlineState : localBundle?.state ?? null;
+
+  // Persist local game to localStorage (and debounced cloud sync if signed in)
+  useEffect(() => {
+    if (!localBundle) return;
+    persistActiveGame(saveId, localBundle);
+  }, [saveId, localBundle]);
+
+  useEffect(() => {
+    if (!user || !localBundle || localBundle.state.mode === 'online') return;
+    const timer = window.setTimeout(() => {
+      const label = localBundle.state.dailyKey
+        ? `Daily ${localBundle.state.dailyKey}`
+        : `${localBundle.state.players.map((p) => p.name).join(' vs ')}`;
+      void uploadCloudSave('active', saveId, label, localBundle.state).catch(() => {});
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [user, saveId, localBundle]);
+
+  // Keep viewing player synced with active turn in local games (or own seat in online games)
+  useEffect(() => {
+    if (!state) return;
+    if (isOnlineGame && activeRoom && user) {
+      const mySeat = activeRoom.owners.indexOf(user.uid);
+      if (isRoomMyTurn(activeRoom, user.uid)) setViewingIndex(activeRoom.turn);
+      else if (mySeat >= 0) setViewingIndex(mySeat);
+    } else if (!state.players[state.activePlayerIndex]?.isAI) {
+      setViewingIndex(state.activePlayerIndex);
+    }
+  }, [state?.activePlayerIndex, state?.round, isOnlineGame, activeRoom?.turn, user?.uid]);
+
+  // Record finished match & open Final Score Modal once (for online games, only after opponent confirmation!)
+  useEffect(() => {
+    if (!state || state.phase !== 'game_over') return;
+    if (isOnlineGame && activeRoom?.status !== 'over') return;
+    if (recordedGamesRef.current.has(state.gameId)) return;
+    recordedGamesRef.current.add(state.gameId);
+
+    const myIdx =
+      isOnlineGame && activeRoom && user
+        ? Math.max(0, activeRoom.owners.indexOf(user.uid))
+        : 0;
+    const { newlyUnlocked, store } = recordFinishedMatch(state, myIdx);
+    setNewAchievements(newlyUnlocked);
+    setFinalModalOpen(true);
+    soundFx.playVictory();
+    if (user) {
+      void uploadCloudRecords(store).catch(() => {});
+    }
+  }, [state?.phase, state?.gameId, isOnlineGame, activeRoom?.status, activeRoom, user]);
+
+  // Automated AI turn execution (local games only)
+  useEffect(() => {
+    if (screen !== 'game' || isOnlineGame || !state) return;
+    const active = state.players[state.activePlayerIndex];
+    if (!active?.isAI) return;
+
+    const delay = prefs.motion === 'off' ? 120 : prefs.motion === 'fast' ? 320 : 720;
+
+    if (state.phase === 'drafting') {
+      const timer = window.setTimeout(() => {
+        const move = chooseAIMove(state, active.aiDifficulty ?? 'artisan');
+        if (!move) return;
+        const next = applyDraftMove(state, move);
+        setLocalBundle((prev) => (prev ? { state: next, history: prev.history } : null));
+        if (move.target.kind === 'floor') soundFx.playFloorDrop();
+        else soundFx.playTilePlace(2);
+      }, delay);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (state.phase === 'wall_choice' && state.pendingWallChoice) {
+      const timer = window.setTimeout(() => {
+        const pending = state.pendingWallChoice!;
+        const col = chooseAIWallCol(
+          state,
+          pending.playerIndex,
+          pending.row,
+          pending.color,
+          pending.legalCols,
+          active.aiDifficulty ?? 'artisan'
+        );
+        const next = applyWallColumnChoice(state, col);
+        setLocalBundle((prev) => (prev ? { state: next, history: prev.history } : null));
+        soundFx.playWallScore(2);
+      }, delay);
+      return () => window.clearTimeout(timer);
+    }
+  }, [screen, isOnlineGame, state, prefs.motion]);
+
+  // Sign-In handler
+  const handleSignIn = async () => {
+    const res = await signInWithGoogle();
+    if (res.ok) {
+      setAuthNeedsBrowser(false);
+      notify(pt ? `Bem-vindo, ${res.user.displayName?.split(' ')[0] || ''}!` : `Signed in as ${res.user.displayName?.split(' ')[0] || 'Artisan'}!`);
+    } else {
+      if (res.needsBrowserOpen) setAuthNeedsBrowser(true);
+      notify(
+        pt
+          ? 'Não foi possível abrir o login aqui. Tente abrir no navegador.'
+          : 'Could not complete popup sign-in here. Try "Open in Browser to Sign In".'
+      );
+    }
+  };
+
+  // Start match helpers
+  const startLocalState = (nextState: GameState) => {
+    setActiveRoomCode(null);
+    setActiveRoom(null);
+    setSaveId(createSaveId());
+    setLocalBundle({ state: nextState, history: [] });
+    setSelected(null);
+    setShowCoachMove(false);
+    setViewingIndex(0);
+    setFinalModalOpen(false);
+    setScreen('game');
+    soundFx.playTilePlace(3);
+  };
+
+  const handleStartNew = (options: NewGameOptions) => {
+    startLocalState(createNewGame(options));
+  };
+
+  const handleStartTutorial = () => {
+    startLocalState(createTutorialGame());
+  };
+
+  const handleStartDaily = () => {
+    const today = getTodayKey();
+    startLocalState(
+      createNewGame({
+        mode: 'solo',
+        variant: 'standard',
+        playerCount: 2,
+        aiDifficulty: 'artisan',
+        coachEnabled: false,
+        seed: getDailySeed(today),
+        dailyKey: today,
+        gameId: `daily-${today}-${Date.now().toString(36)}`,
+      })
+    );
+  };
+
+  // Commit a player action (local or online)
+  const commitNextState = async (next: GameState, recordUndo = true) => {
+    setSelected(null);
+    setShowCoachMove(false);
+
+    if (isOnlineGame && activeRoom) {
+      try {
+        await pushOnlineMove(activeRoom.code, activeRoom.moves, next);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg === 'STALE_MOVE') {
+          notify(pt ? 'A mesa foi atualizada — tente novamente.' : 'Table updated — please retry your move.');
+        } else {
+          notify(pt ? 'Erro ao enviar jogada online.' : 'Could not sync online move.');
+        }
+      }
+      return;
+    }
+
+    setLocalBundle((prev) => {
+      if (!prev) return { state: next, history: [] };
+      return {
+        state: next,
+        history: recordUndo ? pushUndoHistory(prev.history, prev.state) : prev.history,
+      };
+    });
+  };
+
+  // Determine whether the local user is allowed to act right now
+  const canInteractNow = useMemo(() => {
+    if (!state) return false;
+    if (state.awaitingHandoff) return false;
+    const active = state.players[state.activePlayerIndex];
+    if (!active || active.isAI) return false;
+    if (isOnlineGame) {
+      if (!activeRoom || !user) return false;
+      return isRoomMyTurn(activeRoom, user.uid);
+    }
+    return true;
+  }, [state, isOnlineGame, activeRoom, user]);
+
+  // Coach suggestion for active human player
+  const coachAdvice = useMemo(() => {
+    if (!state || !state.coachEnabled || !canInteractNow || state.phase !== 'drafting') return null;
+    return getCoachSuggestion(state);
+  }, [state, canInteractNow]);
+
+  const handleSelectTile = (draft: SelectedDraft | null) => {
+    setSelected(draft);
+    if (draft) {
+      soundFx.playTileSelect();
+      if (state) setViewingIndex(state.activePlayerIndex);
+    }
+  };
+
+  const handlePlaceTarget = (target: DraftTarget) => {
+    if (!state || !selected || !canInteractNow) return;
+    const next = applyDraftMove(state, {
+      source: selected.source,
+      color: selected.color,
+      target,
+    });
+    if (next === state) return;
+
+    if (next.phase === 'round_recap') {
+      soundFx.playWallScore(4);
+    } else if (target.kind === 'floor') {
+      soundFx.playFloorDrop();
+    } else {
+      soundFx.playTilePlace(selected.count);
+    }
+    void commitNextState(next, true);
+  };
+
+  const handleChooseWallCol = (col: number) => {
+    if (!state || !canInteractNow) return;
+    const next = applyWallColumnChoice(state, col);
+    soundFx.playWallScore(3);
+    void commitNextState(next, true);
+  };
+
+  const handleContinueRecap = () => {
+    if (!state) return;
+    const next = continueFromRoundRecap(state);
+    soundFx.playTilePlace(2);
+    void commitNextState(next, false);
+  };
+
+  const handleUndo = () => {
+    if (isOnlineGame || !localBundle || localBundle.history.length === 0) return;
+    const prevState = localBundle.history[localBundle.history.length - 1];
+    setLocalBundle({
+      state: prevState,
+      history: localBundle.history.slice(0, -1),
+    });
+    setSelected(null);
+    soundFx.playTileSelect();
+  };
+
+  const canUndo = !isOnlineGame && Boolean(localBundle && localBundle.history.length > 0);
+
+  // Away stand-in controls for Online Tables
+  const showStandIn = Boolean(
+    isOnlineGame && activeRoom && user && canStandInForTurn(activeRoom, user.uid)
+  );
+  const showReclaim = Boolean(
+    isOnlineGame &&
+      activeRoom &&
+      activeRoom.status === 'playing' &&
+      user &&
+      activeRoom.owners.includes(user.uid) &&
+      activeRoom.seats[activeRoom.owners.indexOf(user.uid)] !== user.uid
+  );
+
+  // Render Home Screen or Active Game
+  return (
+    <div className="min-h-[100dvh] flex flex-col">
+      {screen === 'home' || !state ? (
+        <HomePage
+          activeGame={localBundle?.state ?? null}
+          user={user}
+          myRooms={myRooms}
+          onContinue={() => {
+            setActiveRoomCode(null);
+            setActiveRoom(null);
+            setScreen('game');
+          }}
+          onStartTutorial={handleStartTutorial}
+          onStartDaily={handleStartDaily}
+          onOpenSetup={() => setSetupOpen(true)}
+          onOpenOnline={() => setOnlineOpen(true)}
+          onOpenRules={() => setRulesOpen(true)}
+          onOpenSaves={() => setSavesOpen(true)}
+          onOpenRecords={() => setRecordsOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      ) : (
+        <>
+          {/* Compact Adaptive Top Bar */}
+          <header
+            className="sticky top-0 z-30 border-b backdrop-blur-md px-3 sm:px-5 py-2"
+            style={{
+              background: 'color-mix(in srgb, var(--bg-surface) 90%, transparent)',
+              borderColor: 'var(--border-subtle)',
+              paddingTop: 'max(0.5rem, env(safe-area-inset-top, 0px))',
+            }}
+          >
+            <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setScreen('home')}
+                  className="px-2.5 py-1.5 rounded-xl text-xs font-bold border hover:bg-white/10 cursor-pointer"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                  aria-label={pt ? 'Voltar ao Início' : 'Back to Home'}
+                >
+                  ← {pt ? 'Início' : 'Home'}
+                </button>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-display font-bold text-sm sm:text-base" style={{ color: 'var(--text-primary)' }}>
+                      {pt ? `Rodada ${state.round}` : `Round ${state.round}`}
+                    </span>
+                    {state.variant === 'variant' && (
+                      <span
+                        className="text-[10px] font-bold px-1.5 py-0.5 rounded uppercase"
+                        style={{ background: 'var(--bg-slot)', color: 'var(--text-muted)' }}
+                      >
+                        {pt ? 'Cinza' : 'Gray'}
+                      </span>
+                    )}
+                    {isOnlineGame && activeRoom && (
+                      <button
+                        type="button"
+                        onClick={() => setOnlineOpen(true)}
+                        className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full cursor-pointer"
+                        style={{ background: 'rgba(56, 189, 248, 0.2)', color: 'var(--accent-secondary)' }}
+                      >
+                        🌍 {formatRoomCode(activeRoom.code)}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Toolbar */}
+              <div className="toolbar flex items-center gap-1.5">
+                {canUndo && (
+                  <button
+                    type="button"
+                    onClick={handleUndo}
+                    title={pt ? 'Desfazer última jogada' : 'Undo last move'}
+                    className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border hover:bg-white/10 cursor-pointer"
+                    style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                  >
+                    ↩ {isPhone ? '' : pt ? 'Desfazer' : 'Undo'}
+                  </button>
+                )}
+
+                {!isOnlineGame && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLocalBundle((prev) =>
+                        prev ? { ...prev, state: toggleCoachHints(prev.state) } : null
+                      )
+                    }
+                    title={pt ? 'Alternar dicas do Treinador' : 'Toggle Coach Hints'}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+                      state.coachEnabled ? 'ring-1 ring-amber-400' : 'opacity-70'
+                    }`}
+                    style={{
+                      borderColor: state.coachEnabled ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    💡 {isPhone ? '' : pt ? 'Dicas' : 'Coach'}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setRulesOpen(true)}
+                  aria-label={pt ? 'Regras' : 'Rules'}
+                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border hover:bg-white/10 cursor-pointer"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                >
+                  📖
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSavesOpen(true)}
+                  aria-label={pt ? 'Salvos' : 'Saves'}
+                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border hover:bg-white/10 cursor-pointer"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                >
+                  💾
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  aria-label={pt ? 'Configurações' : 'Settings'}
+                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border hover:bg-white/10 cursor-pointer"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                >
+                  ⚙️
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleLocale}
+                  aria-label="Toggle language"
+                  className="px-2 py-1.5 rounded-xl text-[11px] font-bold border hover:bg-white/10 cursor-pointer hidden sm:inline-flex"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                >
+                  {pt ? 'PT' : 'EN'}
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* Main Tabletop Area */}
+          <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 py-3 sm:py-5 pb-24 lg:pb-8 space-y-3 sm:space-y-4">
+            {/* Turn & Online Status Banner */}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <OpponentStrip
+                state={state}
+                viewingIndex={viewingIndex}
+                onSelectPlayer={(idx) => setViewingIndex(idx)}
+              />
+
+              <div className="flex items-center gap-2">
+                {showStandIn && activeRoom && (
+                  <button
+                    type="button"
+                    onClick={() => void standInForAwayPlayer(activeRoom.code)}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+                    style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+                  >
+                    {pt ? 'Jogar no lugar do jogador ausente' : 'Stand in for away player'}
+                  </button>
+                )}
+                {showReclaim && activeRoom && (
+                  <button
+                    type="button"
+                    onClick={() => void reclaimOwnSeat(activeRoom.code)}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+                    style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+                  >
+                    {pt ? 'Retomar meu lugar' : 'Reclaim my seat'}
+                  </button>
+                )}
+                {isOnlineGame && activeRoom && user && canConfirmMatchEnd(activeRoom, user.uid) && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void resolveOnlineMatchEnd(activeRoom.code, true)}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer bg-emerald-500 text-slate-950"
+                    >
+                      ✓ {pt ? 'Confirmar Fim da Partida' : 'Confirm Match Result'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void resolveOnlineMatchEnd(activeRoom.code, false)}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-rose-400/50 text-rose-300 cursor-pointer"
+                    >
+                      {pt ? 'Contestar' : 'Dispute'}
+                    </button>
+                  </div>
+                )}
+                {isOnlineGame && activeRoom?.status === 'pending_over' && user && !canConfirmMatchEnd(activeRoom, user.uid) && (
+                  <span className="text-xs font-semibold px-3 py-1.5 rounded-xl" style={{ background: 'var(--bg-surface-alt)', color: 'var(--text-secondary)' }}>
+                    ⏳ {pt ? 'Aguardando outro jogador confirmar o placar…' : 'Waiting for another player to confirm final scores…'}
+                  </span>
+                )}
+                {state.phase === 'game_over' && (!isOnlineGame || activeRoom?.status === 'over') && (
+                  <button
+                    type="button"
+                    onClick={() => setFinalModalOpen(true)}
+                    className="px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+                    style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+                  >
+                    🏆 {pt ? 'Ver Placar Final' : 'View Final Scores'}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Guided Tutorial Banner */}
+            {state.tutorialActive && (
+              <TutorialBanner
+                state={state}
+                hasSelection={selected !== null}
+                onDismiss={() =>
+                  setLocalBundle((prev) =>
+                    prev ? { ...prev, state: { ...prev.state, tutorialActive: false } } : null
+                  )
+                }
+              />
+            )}
+
+            {/* Privacy Handoff Screen (Pass & Play) */}
+            {state.awaitingHandoff ? (
+              <div className="surface-card rounded-2xl p-8 text-center max-w-md mx-auto my-8 space-y-4 shadow-2xl">
+                <div className="text-3xl" aria-hidden="true">🤝</div>
+                <h2 className="text-xl font-display font-bold">
+                  {pt
+                    ? `Passe o aparelho para ${state.players[state.activePlayerIndex].name}`
+                    : `Pass the device to ${state.players[state.activePlayerIndex].name}`}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLocalBundle((prev) => (prev ? { ...prev, state: dismissHandoff(prev.state) } : null))
+                  }
+                  className="px-6 py-3 rounded-xl font-bold text-sm cursor-pointer shadow-lg"
+                  style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+                >
+                  {pt ? 'Estou pronto — Mostrar Tabuleiro' : "I'm Ready — Show Board"}
+                </button>
+              </div>
+            ) : (
+              /* Core 2-Column Desktop / Stacked Mobile Tabletop Grid */
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+                {/* Left Column: Factories + Center + Coach + Action Log */}
+                <div className="lg:col-span-5 space-y-4">
+                  <FactoryArea
+                    state={state}
+                    interactive={canInteractNow && state.phase === 'drafting'}
+                    selected={selected}
+                    coachHighlight={
+                      showCoachMove && coachAdvice
+                        ? { source: coachAdvice.move.source, color: coachAdvice.move.color }
+                        : null
+                    }
+                    onSelect={handleSelectTile}
+                    compact={isPhone}
+                  />
+
+                  {/* Coach Hint Card */}
+                  {coachAdvice && (
+                    <div
+                      className="surface-card rounded-2xl p-3.5 space-y-2"
+                      style={{ borderColor: showCoachMove ? 'var(--border-strong)' : 'var(--border-subtle)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
+                          💡 {pt ? 'Treinador Azul' : 'Azul Coach'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowCoachMove((v) => !v)}
+                          className="text-xs font-semibold px-2.5 py-1 rounded-lg border cursor-pointer hover:bg-white/10"
+                          style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                        >
+                          {showCoachMove
+                            ? pt
+                              ? 'Ocultar Sugestão'
+                              : 'Hide Suggestion'
+                            : pt
+                              ? 'Sugerir Melhor Jogada'
+                              : 'Suggest Best Move'}
+                        </button>
+                      </div>
+                      {showCoachMove ? (
+                        <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                          {pt ? coachAdvice.reasonPt : coachAdvice.reasonEn}
+                        </p>
+                      ) : (
+                        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                          {selected
+                            ? pt
+                              ? 'Agora toque em uma Linha de Padrão (ou no Chão) no seu tabuleiro.'
+                              : 'Now tap a highlighted Pattern Line (or the Floor) on your board.'
+                            : pt
+                              ? 'Toque em qualquer cor de uma Fábrica ou do Centro para ver prévia de pontos.'
+                              : 'Tap any tile color in a Factory or Center to preview line fit & points.'}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Chronological Action Log (Desktop & Tablet) */}
+                  <div className="surface-card rounded-2xl p-3.5 hidden sm:block">
+                    <h2 className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>
+                      {pt ? 'Registro da Partida' : 'Table Log'}
+                    </h2>
+                    <ul className="space-y-1.5 max-h-40 overflow-y-auto text-xs pr-1" style={{ color: 'var(--text-secondary)' }}>
+                      {state.log.slice(0, 14).map((entry) => (
+                        <li key={entry.id} className="leading-snug">
+                          <span className="font-mono opacity-55 mr-1.5">R{entry.round}</span>
+                          {pt ? entry.textPt : entry.textEn}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                {/* Right Column: Active / Inspected Player Board */}
+                <div className="lg:col-span-7 space-y-3">
+                  {/* Indicator if inspecting an opponent */}
+                  {viewingIndex !== state.activePlayerIndex && state.phase === 'drafting' && (
+                    <div
+                      className="rounded-xl px-3.5 py-2 border flex items-center justify-between gap-2 text-xs"
+                      style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}
+                    >
+                      <span style={{ color: 'var(--text-secondary)' }}>
+                        👀 {pt ? `Vendo o tabuleiro de ${state.players[viewingIndex].name}` : `Inspecting ${state.players[viewingIndex].name}'s board`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setViewingIndex(state.activePlayerIndex)}
+                        className="font-bold underline cursor-pointer"
+                        style={{ color: 'var(--accent-primary)' }}
+                      >
+                        {pt ? 'Voltar ao turno atual' : 'Back to active turn'}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Waiting on AI or Online Opponent banner */}
+                  {state.phase === 'drafting' && !canInteractNow && (
+                    <div
+                      className="rounded-xl px-3.5 py-2 border text-xs font-semibold flex items-center gap-2"
+                      style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                    >
+                      <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                      {state.players[state.activePlayerIndex].isAI
+                        ? pt
+                          ? `${state.players[state.activePlayerIndex].name} está escolhendo azulejos…`
+                          : `${state.players[state.activePlayerIndex].name} is choosing tiles…`
+                        : pt
+                          ? `Aguardando a jogada de ${state.players[state.activePlayerIndex].name}…`
+                          : `Waiting for ${state.players[state.activePlayerIndex].name}'s turn…`}
+                    </div>
+                  )}
+
+                  <PlayerBoard
+                    state={state}
+                    player={state.players[viewingIndex] ?? state.players[0]}
+                    playerIndex={viewingIndex}
+                    isActiveTurn={viewingIndex === state.activePlayerIndex && state.phase === 'drafting'}
+                    interactive={canInteractNow && viewingIndex === state.activePlayerIndex && state.phase === 'drafting'}
+                    selected={selected}
+                    coachTarget={showCoachMove && coachAdvice ? coachAdvice.move.target : null}
+                    onPlaceTarget={handlePlaceTarget}
+                    onChooseWallCol={handleChooseWallCol}
+                    compact={isPhone}
+                  />
+                </div>
+              </div>
+            )}
+          </main>
+
+          {/* Sticky Bottom Selection Dock (Phone & Tablet ergonomics with safe-area padding) */}
+          {selected && canInteractNow && state.phase === 'drafting' && (
+            <div
+              className="fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-md py-2.5 safe-bottom-bar shadow-2xl lg:hidden"
+              style={{
+                background: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
+                borderColor: 'var(--border-strong)',
+              }}
+            >
+              <div className="max-w-xl mx-auto flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <AzulejoTile color={selected.color} size="sm" />
+                  <div className="text-xs leading-tight min-w-0">
+                    <div className="font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                      {selected.count} × {TILE_LABELS[locale][selected.color]}
+                    </div>
+                    <div className="truncate" style={{ color: 'var(--text-muted)' }}>
+                      {pt ? 'Toque em uma Linha ou no Chão' : 'Tap a Pattern Line or Floor'}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer shrink-0"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                >
+                  {pt ? 'Cancelar' : 'Cancel'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Round Recap Modal */}
+          <RoundRecapModal
+            state={state}
+            canContinue={!isOnlineGame || canInteractNow}
+            onContinue={handleContinueRecap}
+          />
+
+          {/* Final Score Modal */}
+          <FinalScoreModal
+            open={finalModalOpen}
+            state={state}
+            newAchievements={newAchievements}
+            onClose={() => setFinalModalOpen(false)}
+            onPlayAgain={() => {
+              setFinalModalOpen(false);
+              if (state.dailyKey) handleStartDaily();
+              else setSetupOpen(true);
+            }}
+            onGoHome={() => {
+              setFinalModalOpen(false);
+              setScreen('home');
+            }}
+          />
+        </>
+      )}
+
+      {/* Shared Global Modals */}
+      <SetupModal open={setupOpen} onClose={() => setSetupOpen(false)} onStart={handleStartNew} />
+      <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        theme={theme}
+        onChangeTheme={(next) => {
+          setTheme(next);
+          applyTheme(next);
+        }}
+        soundEnabled={soundEnabled}
+        onToggleSound={(next) => {
+          setSoundEnabled(next);
+          soundFx.setEnabled(next);
+        }}
+      />
+      <RecordsModal open={recordsOpen} onClose={() => setRecordsOpen(false)} />
+      <SavesModal
+        open={savesOpen}
+        onClose={() => setSavesOpen(false)}
+        currentState={localBundle?.state ?? null}
+        user={user}
+        cloudSaves={cloudSaves}
+        authNeedsBrowser={authNeedsBrowser}
+        onSignIn={handleSignIn}
+        onSignOut={async () => {
+          await signOutGoogle();
+          notify(pt ? 'Você saiu da sua conta Google.' : 'Signed out.');
+        }}
+        onLoadGame={(loaded) => {
+          startLocalState(loaded);
+          notify(pt ? 'Partida carregada!' : 'Match loaded!');
+        }}
+        onNotify={notify}
+      />
+      <OnlineLobbyModal
+        open={onlineOpen}
+        onClose={() => setOnlineOpen(false)}
+        user={user}
+        myRooms={myRooms}
+        activeRoom={activeRoom}
+        initialInviteCode={initialInvite}
+        authNeedsBrowser={authNeedsBrowser}
+        onSignIn={handleSignIn}
+        onSelectRoom={(code) => {
+          setActiveRoomCode(code);
+          const found = myRooms.find((r) => r.code === code);
+          if (found && found.status !== 'lobby') {
+            setScreen('game');
+          }
+        }}
+        onNotify={notify}
+      />
+
+      {/* Floating Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-16 lg:bottom-6 left-1/2 z-50 px-4 py-2.5 rounded-2xl border shadow-2xl text-xs sm:text-sm font-semibold animate-toast max-w-[90vw] text-center"
+          style={{
+            background: 'var(--bg-surface)',
+            borderColor: 'var(--border-strong)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,208 @@
+import React from 'react';
+import { setLocale, useLocale } from '../i18n';
+import { THEMES, type ThemeId } from '../theme';
+import { updatePreferences, usePreferences, type MotionSpeed } from '../preferences';
+import { soundFx } from '../engine/sound';
+import { ModalDialog } from './ModalDialog';
+
+interface SettingsModalProps {
+  open: boolean;
+  onClose: () => void;
+  theme: ThemeId;
+  onChangeTheme: (next: ThemeId) => void;
+  soundEnabled: boolean;
+  onToggleSound: (next: boolean) => void;
+}
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  open,
+  onClose,
+  theme,
+  onChangeTheme,
+  soundEnabled,
+  onToggleSound,
+}) => {
+  const locale = useLocale();
+  const pt = locale === 'pt-BR';
+  const prefs = usePreferences();
+
+  return (
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      title={pt ? 'Configurações e Temas' : 'Settings & Themes'}
+      subtitle={pt ? 'Personalize o idioma, o som, a animação e a paleta do palácio.' : 'Customize language, audio, motion, and palace palette.'}
+      maxWidthClass="max-w-lg"
+    >
+      <div className="space-y-5 text-sm">
+        {/* Language */}
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--text-muted)' }}>
+            {pt ? 'Idioma / Language' : 'Language / Idioma'}
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            {([
+              ['en', 'English'],
+              ['pt-BR', 'Português (Brasil)'],
+            ] as const).map(([code, label]) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setLocale(code)}
+                className={`py-2 px-3 rounded-xl font-semibold border cursor-pointer ${
+                  locale === code ? 'ring-2 ring-amber-400' : 'opacity-75 hover:opacity-100'
+                }`}
+                style={{
+                  background: locale === code ? 'var(--bg-surface-alt)' : 'var(--bg-slot)',
+                  borderColor: locale === code ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Themes */}
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--text-muted)' }}>
+            {pt ? 'Tema Visual' : 'Palace Theme'}
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {THEMES.map((t) => {
+              const active = t.id === theme;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => onChangeTheme(t.id)}
+                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    active ? 'ring-2 ring-amber-400' : 'opacity-80 hover:opacity-100'
+                  }`}
+                  style={{
+                    background: active ? 'var(--bg-surface-alt)' : 'var(--bg-slot)',
+                    borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-xs" style={{ color: 'var(--text-primary)' }}>
+                      {pt ? t.namePt : t.nameEn}
+                    </span>
+                    <span className="flex items-center gap-1" aria-hidden="true">
+                      {t.swatches.map((hex, i) => (
+                        <span
+                          key={i}
+                          className="w-3.5 h-3.5 rounded-full border border-white/25"
+                          style={{ background: hex }}
+                        />
+                      ))}
+                    </span>
+                  </div>
+                  <p className="text-[11px] mt-1 leading-snug" style={{ color: 'var(--text-muted)' }}>
+                    {pt ? t.descPt : t.descEn}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Audio */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              {pt ? 'Áudio Cerâmico' : 'Tabletop Audio'}
+            </label>
+            <button
+              type="button"
+              onClick={() => onToggleSound(!soundEnabled)}
+              className="text-xs font-semibold px-3 py-1 rounded-lg border cursor-pointer"
+              style={{
+                borderColor: 'var(--border-subtle)',
+                background: soundEnabled ? 'var(--bg-surface-alt)' : 'var(--bg-slot)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {soundEnabled ? (pt ? '🔊 Ligado' : '🔊 On') : pt ? '🔇 Mudo' : '🔇 Muted'}
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            <label className="flex items-center justify-between gap-3 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>{pt ? 'Efeitos dos Azulejos' : 'Tile Effects'}</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={prefs.fxVolume}
+                disabled={!soundEnabled}
+                onChange={(e) => {
+                  updatePreferences({ fxVolume: Number(e.target.value) });
+                  soundFx.playTileSelect();
+                }}
+                className="w-40 accent-amber-500"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-3 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>{pt ? 'Música Acústica Ibérica' : 'Iberian Acoustic Music'}</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={prefs.musicVolume}
+                disabled={!soundEnabled}
+                onChange={(e) => updatePreferences({ musicVolume: Number(e.target.value) })}
+                className="w-40 accent-amber-500"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* Motion & Accessibility */}
+        <div className="space-y-2.5">
+          <label className="block text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            {pt ? 'Animações e Acessibilidade' : 'Motion & Accessibility'}
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            {([
+              ['normal', pt ? 'Normal' : 'Normal'],
+              ['fast', pt ? 'Rápido' : 'Fast'],
+              ['off', pt ? 'Desligado' : 'Reduced'],
+            ] as [MotionSpeed, string][]).map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => updatePreferences({ motion: m })}
+                className={`py-1.5 px-2 rounded-xl text-xs font-semibold border cursor-pointer ${
+                  prefs.motion === m ? 'ring-2 ring-amber-400' : 'opacity-75'
+                }`}
+                style={{
+                  background: prefs.motion === m ? 'var(--bg-surface-alt)' : 'var(--bg-slot)',
+                  borderColor: prefs.motion === m ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <label className="flex items-center gap-2.5 cursor-pointer select-none pt-1">
+            <input
+              type="checkbox"
+              checked={prefs.showPatternSymbols}
+              onChange={(e) => updatePreferences({ showPatternSymbols: e.target.checked })}
+              className="w-4 h-4 accent-amber-500"
+            />
+            <span className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
+              {pt
+                ? 'Mostrar padrões geométricos nos azulejos (ajuda para daltonismo)'
+                : 'Show geometric azulejo patterns on tiles (colorblind-friendly)'}
+            </span>
+          </label>
+        </div>
+      </div>
+    </ModalDialog>
+  );
+};

@@ -1,0 +1,105 @@
+/*
+ * Azul Palace Themes — 5 Portuguese ceramic palettes.
+ * Tile colors stay semantically unmistakable across all themes.
+ */
+
+:root,
+[data-theme='evora'] {
+  --bg-canvas: #0b1324;
+  --bg-surface: #131f38;
+  --bg-surface-alt: #1a2947;
+  --bg-board: #16233d;
+  --bg-slot: #0d172b;
+  --border-subtle: rgba(148, 179, 224, 0.22);
+  --border-strong: rgba(234, 179, 8, 0.55);
+  --text-primary: #f5f7fb;
+  --text-secondary: #b9c8e0;
+  --text-muted: #7f94b6;
+  --accent-primary: #eab308;
+  --accent-primary-ink: #0f172a;
+  --accent-secondary: #38bdf8;
+  --glow-top: rgba(37, 99, 235, 0.24);
+  --glow-bottom: rgba(217, 119, 6, 0.16);
+  --dialog-backdrop: rgba(6, 11, 23, 0.78);
+  --coaster-bg: radial-gradient(circle at 32% 28%, #22345a, #131f38 72%, #0c1528 100%);
+}
+
+[data-theme='lisbon'] {
+  --bg-canvas: #f4eee4;
+  --bg-surface: #fffdf9;
+  --bg-surface-alt: #f3eadc;
+  --bg-board: #fcf8f0;
+  --bg-slot: #e8decb;
+  --border-subtle: rgba(120, 96, 68, 0.24);
+  --border-strong: rgba(29, 78, 216, 0.55);
+  --text-primary: #1f1a14;
+  --text-secondary: #4e4235;
+  --text-muted: #7b6a57;
+  --accent-primary: #1d4ed8;
+  --accent-primary-ink: #ffffff;
+  --accent-secondary: #c2410c;
+  --glow-top: rgba(37, 99, 235, 0.11);
+  --glow-bottom: rgba(194, 65, 12, 0.12);
+  --dialog-backdrop: rgba(31, 26, 20, 0.55);
+  --coaster-bg: radial-gradient(circle at 32% 28%, #ffffff, #f2e8d7 75%, #e2d3bc 100%);
+}
+
+[data-theme='sintra'] {
+  --bg-canvas: #091713;
+  --bg-surface: #112720;
+  --bg-surface-alt: #17342b;
+  --bg-board: #122a22;
+  --bg-slot: #091a14;
+  --border-subtle: rgba(110, 231, 183, 0.22);
+  --border-strong: rgba(245, 158, 11, 0.55);
+  --text-primary: #f0fdf8;
+  --text-secondary: #b7dfd1;
+  --text-muted: #76ab99;
+  --accent-primary: #f59e0b;
+  --accent-primary-ink: #0f172a;
+  --accent-secondary: #34d399;
+  --glow-top: rgba(16, 185, 129, 0.22);
+  --glow-bottom: rgba(217, 119, 6, 0.15);
+  --dialog-backdrop: rgba(4, 15, 12, 0.8);
+  --coaster-bg: radial-gradient(circle at 32% 28%, #1c4034, #112720 72%, #0a1b16 100%);
+}
+
+[data-theme='porto'] {
+  --bg-canvas: #170e13;
+  --bg-surface: #25171e;
+  --bg-surface-alt: #321f29;
+  --bg-board: #281820;
+  --bg-slot: #160d12;
+  --border-subtle: rgba(244, 184, 198, 0.2);
+  --border-strong: rgba(245, 158, 11, 0.58);
+  --text-primary: #fdf4f6;
+  --text-secondary: #e2c2cb;
+  --text-muted: #aa8290;
+  --accent-primary: #f59e0b;
+  --accent-primary-ink: #170e13;
+  --accent-secondary: #fb7185;
+  --glow-top: rgba(190, 18, 60, 0.24);
+  --glow-bottom: rgba(217, 119, 6, 0.16);
+  --dialog-backdrop: rgba(14, 7, 11, 0.82);
+  --coaster-bg: radial-gradient(circle at 32% 28%, #3c2330, #25171e 72%, #190f14 100%);
+}
+
+[data-theme='ceramic'] {
+  --bg-canvas: #070a10;
+  --bg-surface: #111722;
+  --bg-surface-alt: #1b2434;
+  --bg-board: #131a26;
+  --bg-slot: #090d14;
+  --border-subtle: rgba(226, 232, 240, 0.3);
+  --border-strong: rgba(250, 204, 21, 0.85);
+  --text-primary: #ffffff;
+  --text-secondary: #e2e8f0;
+  --text-muted: #94a3b8;
+  --accent-primary: #facc15;
+  --accent-primary-ink: #070a10;
+  --accent-secondary: #38bdf8;
+  --glow-top: rgba(56, 189, 248, 0.18);
+  --glow-bottom: rgba(250, 204, 21, 0.12);
+  --dialog-backdrop: rgba(2, 5, 10, 0.85);
+  --coaster-bg: radial-gradient(circle at 32% 28%, #202c40, #111722 72%, #090d14 100%);
+}
