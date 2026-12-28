@@ -332,6 +332,12 @@ export function canCompleteAnyRow(wall: (TileColor | null)[][], variant: WallVar
   return wall.some((_, row) => canCompleteRow(wall, variant, row));
 }
 
+/** Whether the match ends after the round in the recap, counting the rare case of no tiles left to deal. */
+export function isFinalRecap(state: GameState): boolean {
+  if (!state.lastRoundRecap) return false;
+  return state.lastRoundRecap.triggersGameEnd || (state.bag.length === 0 && state.lid.length === 0);
+}
+
 export function calculateFinalBonuses(
   player: PlayerState,
   playerIndex: number,

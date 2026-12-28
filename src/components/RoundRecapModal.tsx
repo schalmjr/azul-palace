@@ -1,5 +1,5 @@
 import React from 'react';
-import { hasCompletedAnyRow } from '../engine/rules';
+import { hasCompletedAnyRow, isFinalRecap } from '../engine/rules';
 import type { GameState } from '../types/game';
 import { useLocale } from '../i18n';
 import { AzulejoTile } from './AzulejoTile';
@@ -18,6 +18,7 @@ export const RoundRecapModal: React.FC<RoundRecapModalProps> = ({ state, canCont
 
   if (!open || !recap) return null;
 
+  const matchEnds = isFinalRecap(state);
   const nextStarter = state.players[recap.nextFirstPlayerIndex]?.name ?? '';
 
   return (
@@ -26,11 +27,15 @@ export const RoundRecapModal: React.FC<RoundRecapModalProps> = ({ state, canCont
       onClose={canContinue ? onContinue : () => {}}
       title={pt ? `Fim da Rodada ${recap.round} — Azulejamento` : `End of Round ${recap.round} — Wall-Tiling`}
       subtitle={
-        recap.triggersGameEnd
+        matchEnds
           ? state.players.some((p) => hasCompletedAnyRow(p.wall))
             ? pt
               ? 'Uma linha horizontal completa foi concluída! Hora dos bônus finais.'
               : 'A complete horizontal row was finished! Final palace bonuses are tallied.'
+            : !recap.triggersGameEnd
+              ? pt
+                ? 'Não há mais azulejos para distribuir, então a partida termina aqui. Hora dos bônus finais.'
+                : 'There are no tiles left to deal, so the match ends here. Final palace bonuses are tallied.'
             : pt
               ? 'Ninguém mais consegue completar uma linha horizontal, então a partida termina aqui. Hora dos bônus finais.'
               : 'Nobody can complete a horizontal row anymore, so the match ends here. Final palace bonuses are tallied.'
@@ -55,7 +60,7 @@ export const RoundRecapModal: React.FC<RoundRecapModalProps> = ({ state, canCont
                   <strong className="text-base" style={{ color: 'var(--text-primary)' }}>
                     {p.name}
                   </strong>
-                  {sum.tookFirstMarker && (
+                  {!matchEnds && sum.tookFirstMarker && (
                     <span
                       className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
                       style={{ background: 'rgba(234, 179, 8, 0.2)', color: 'var(--accent-primary)' }}
@@ -127,7 +132,7 @@ export const RoundRecapModal: React.FC<RoundRecapModalProps> = ({ state, canCont
             className="px-5 py-2.5 rounded-xl font-bold text-sm shadow-lg transition-transform active:scale-98 cursor-pointer disabled:opacity-50"
             style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
           >
-            {recap.triggersGameEnd
+            {matchEnds
               ? pt
                 ? 'Revelar Placar Final 🏆'
                 : 'Reveal Final Scores 🏆'

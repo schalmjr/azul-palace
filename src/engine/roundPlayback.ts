@@ -1,6 +1,7 @@
 import type { FloorItem, GameState, PlayerState, TileColor, WallTileScoring } from '../types/game';
 import { MAX_FLOOR_SLOTS } from './constants';
 import { placeDraft } from './gameReducer';
+import { isFinalRecap } from './rules';
 
 /** One moment of the wall-tiling phase, for showing on the table. */
 export interface PlaybackFrame {
@@ -25,6 +26,7 @@ export function buildRoundFrames(recapState: GameState, prev: GameState): Playba
   const recap = recapState.lastRoundRecap;
   if (!recap) return [];
 
+  const hasNextRound = !isFinalRecap(recapState);
   const isShown = (pl: WallTileScoring) =>
     prev.players[pl.playerIndex]?.wall[pl.row][pl.col] === pl.color;
   const drafted = beforeTiling(recapState, prev);
@@ -57,7 +59,7 @@ export function buildRoundFrames(recapState: GameState, prev: GameState): Playba
           .flatMap(({ row, color, placement }) => (placement ? [] : Array<TileColor>(row + 1).fill(color)));
         floor = [...drafted[idx].floor, ...fallen].slice(0, MAX_FLOOR_SLOTS);
       }
-      return { ...player, wall, patternLines, floor, hasFirstMarker: summary.tookFirstMarker, score };
+      return { ...player, wall, patternLines, floor, hasFirstMarker: hasNextRound && summary.tookFirstMarker, score };
     });
 
   const frameState = (players: PlayerState[]): GameState => ({ ...recapState, players });
