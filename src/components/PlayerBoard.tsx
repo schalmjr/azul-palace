@@ -19,6 +19,8 @@ interface PlayerBoardProps {
   onPlaceTarget: (target: DraftTarget) => void;
   onChooseWallCol?: (col: number) => void;
   compact?: boolean;
+  /** Phones: name and score in the board's empty corner, when the player cards make way for a second board */
+  showCorner?: boolean;
 }
 
 const ILLEGAL_REASON_EN: Record<string, string> = {
@@ -46,6 +48,7 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
   onPlaceTarget,
   onChooseWallCol,
   compact = false,
+  showCorner = false,
 }) => {
   const locale = useLocale();
   const pt = locale === 'pt-BR';
@@ -116,8 +119,8 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
         </div>
       )}
 
-      {/* Gray Wall Placement Banner (Variant Mode) */}
-      {wallChoice && (
+      {/* Gray Wall Placement Banner (Variant Mode); phones show it in the bar above the board */}
+      {wallChoice && !compact && (
         <div
           className="mb-2 px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-2"
           style={{
@@ -136,7 +139,15 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
       )}
 
       {/* Main Split: Pattern Lines (left) + Arrow + 5x5 Wall (right) */}
-      <div className="board-fit-main flex items-center justify-center">
+      <div className="board-fit-main relative flex items-center justify-center">
+        {showCorner && (
+          <div className="beside-opponent absolute left-0 top-0 max-w-20 text-xs font-bold leading-tight pointer-events-none">
+            <div className="truncate" style={{ color: 'var(--text-primary)' }}>
+              {player.name}
+            </div>
+            <div style={{ color: 'var(--accent-primary)' }}>{player.score} pts</div>
+          </div>
+        )}
         {/* Pattern Lines (5 rows, right-aligned) */}
         <div className="board-fit-rows">
           {player.patternLines.map((line, row) => {
@@ -255,7 +266,7 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                         {hasExisting && line.color ? (
                           <AzulejoTile color={line.color} size="fill" />
                         ) : willFillGhost && selected ? (
-                          <div className="w-full h-full opacity-65 ring-1 ring-amber-300 rounded-lg">
+                          <div className="flex w-full h-full opacity-65 ring-1 ring-amber-300 rounded-lg">
                             <AzulejoTile color={selected.color} size="fill" />
                           </div>
                         ) : null}
@@ -369,7 +380,7 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
         role="group"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
-        <div className={`flex items-center justify-between gap-2 ${compact ? 'order-last flex-1 justify-end min-w-0' : 'mb-1.5 min-h-7'}`}>
+        <div className={`flex items-center justify-between gap-2 ${compact ? 'floor-action order-last flex-1 justify-end min-w-0' : 'mb-1.5 min-h-7'}`}>
           {!(compact && interactive && selected) && (
             <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
               {compact ? (pt ? 'Chão' : 'Floor') : pt ? 'Linha do Chão (Penalidades)' : 'Floor Line (Penalties)'}
@@ -379,7 +390,7 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
             <button
               type="button"
               onClick={() => onPlaceTarget({ kind: 'floor' })}
-              className={`text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${compact ? 'min-h-9 w-full px-1' : 'px-2.5 py-1'} ${
+              className={`text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${compact ? 'self-stretch w-full px-1' : 'px-2.5 py-1'} ${
                 coachTarget?.kind === 'floor'
                   ? 'border-amber-400 bg-amber-500/20 text-amber-300'
                   : 'border-rose-500/50 bg-rose-500/12 text-rose-300 hover:bg-rose-500/25'

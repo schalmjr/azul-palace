@@ -1,7 +1,8 @@
 import React from 'react';
 import { setLocale, useLocale } from '../i18n';
 import { THEMES, type ThemeId } from '../theme';
-import { updatePreferences, usePreferences, type MotionSpeed } from '../preferences';
+import { updatePreferences, usePreferences, type MotionSpeed, type PhoneView } from '../preferences';
+import { useIsLandscapePhone, useIsPhone } from '../phoneLayout';
 import { soundFx } from '../engine/sound';
 import { ModalDialog } from './ModalDialog';
 
@@ -25,6 +26,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const locale = useLocale();
   const pt = locale === 'pt-BR';
   const prefs = usePreferences();
+  const isLandscapePhone = useIsLandscapePhone();
+  const isPhone = useIsPhone() || isLandscapePhone;
 
   return (
     <ModalDialog
@@ -158,6 +161,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </label>
           </div>
         </div>
+
+        {/* Phone layout */}
+        {isPhone && (
+          <div className="space-y-2.5">
+            <span className="block text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              {pt ? 'Tela do Celular' : 'Phone Screen'}
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              {([
+                ['both', pt ? 'Os dois tabuleiros' : 'Both boards'],
+                ['mine', pt ? 'Só o meu' : 'My board'],
+                ['scroll', pt ? 'Azulejos maiores' : 'Larger tiles'],
+              ] as [PhoneView, string][]).map(([view, label]) => (
+                <button
+                  key={view}
+                  type="button"
+                  aria-pressed={prefs.phoneView === view}
+                  onClick={() => updatePreferences({ phoneView: view })}
+                  className={`py-1.5 px-2 rounded-xl text-xs font-semibold border cursor-pointer ${
+                    prefs.phoneView === view ? 'ring-2 ring-amber-400' : 'opacity-75'
+                  }`}
+                  style={{
+                    background: prefs.phoneView === view ? 'var(--bg-surface-alt)' : 'var(--bg-slot)',
+                    borderColor: prefs.phoneView === view ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              {
+                {
+                  both: pt
+                    ? 'Seu tabuleiro e o de um adversário, inteiros na mesma tela.'
+                    : "Your board and an opponent's, both whole on one screen.",
+                  mine: pt
+                    ? 'Seu tabuleiro inteiro. Toque em um jogador para ver o dele.'
+                    : 'Your whole board. Tap a player to see theirs.',
+                  scroll: pt ? 'Pode ser preciso rolar a tela.' : 'You may need to scroll.',
+                }[prefs.phoneView]
+              }
+            </p>
+          </div>
+        )}
 
         {/* Motion & Accessibility */}
         <div className="space-y-2.5">

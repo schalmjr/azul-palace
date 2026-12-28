@@ -43,7 +43,9 @@ interface Snapshot {
 const EASE = 'cubic-bezier(0.3, 0.7, 0.2, 1)';
 
 function findSpot(name: string): HTMLElement | null {
-  return document.querySelector<HTMLElement>(`[data-spot="${name}"]`);
+  // A player can have both a card and a board, of which one may be hidden
+  const matches = [...document.querySelectorAll<HTMLElement>(`[data-spot="${name}"]`)];
+  return matches.find((el) => el.getClientRects().length > 0) ?? null;
 }
 
 function rectOf(name: string): DOMRect | null {
