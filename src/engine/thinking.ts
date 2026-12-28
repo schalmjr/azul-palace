@@ -1,14 +1,27 @@
 import type { AIDifficulty, DraftMove, GameState } from '../types/game';
 import { chooseAIMove, getCoachSuggestion, type CoachAdvice } from './ai';
+import { buildReplaySteps, reviewReplay, type ReplayLog, type ReplayReview } from './replay';
 
 /** Runs AI decisions in a background worker, so the screen stays smooth while the Master thinks. */
 
-type Question = { kind: 'move'; state: GameState; difficulty: AIDifficulty } | { kind: 'coach'; state: GameState };
+type Question =
+  | { kind: 'move'; state: GameState; difficulty: AIDifficulty }
+  | { kind: 'coach'; state: GameState }
+  | { kind: 'review'; log: ReplayLog; playerIndex: number };
 export type ThoughtRequest = Question & { id: number };
-type Answer = DraftMove | CoachAdvice | null;
+type Answer = DraftMove | CoachAdvice | ReplayReview | null;
 
 export function answerThought(question: Question): Answer {
-  return question.kind === 'move' ? chooseAIMove(question.state, question.difficulty) : getCoachSuggestion(question.state);
+  switch (question.kind) {
+    case 'move':
+      return chooseAIMove(question.state, question.difficulty);
+    case 'coach':
+      return getCoachSuggestion(question.state);
+    case 'review': {
+      const steps = buildReplaySteps(question.log);
+      return steps && reviewReplay(steps, question.playerIndex);
+    }
+  }
 }
 
 let worker: Worker | null = null;
@@ -57,4 +70,8 @@ export function thinkOfMove(state: GameState, difficulty: AIDifficulty): Promise
 
 export function thinkOfAdvice(state: GameState): Promise<CoachAdvice | null> {
   return think({ kind: 'coach', state }) as Promise<CoachAdvice | null>;
+}
+
+export function thinkOfReview(log: ReplayLog, playerIndex: number): Promise<ReplayReview | null> {
+  return think({ kind: 'review', log, playerIndex }) as Promise<ReplayReview | null>;
 }

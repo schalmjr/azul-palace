@@ -1,10 +1,20 @@
 import type { GameState, PlayerState, TileColor } from '../types/game';
 import { MAX_FLOOR_SLOTS, TILE_COLORS, WALL_SIZE } from './constants';
 import { WALL_VARIANTS } from './boards';
+import type { ReplayLog } from './replay';
 
 export interface SavedBundle {
   state: GameState;
   history: GameState[];
+  /** Every action so far, for the replay. Missing on matches saved before replays existed. */
+  replay?: ReplayLog;
+}
+
+/** A finished match kept on this device for its replay. */
+export interface SavedReplay {
+  gameId: string;
+  myIndex: number;
+  log: ReplayLog;
 }
 
 export interface SaveSlot {
@@ -17,6 +27,8 @@ export interface SaveSlot {
 
 const ACTIVE_KEY = 'azul-palace-active-v1';
 const SLOTS_KEY = 'azul-palace-slots-v1';
+const REPLAYS_KEY = 'azul-palace-replays-v1';
+const MAX_REPLAYS = 10;
 const MAX_UNDO = 40;
 export const MAX_MANUAL_SLOTS = 12;
 
@@ -142,12 +154,22 @@ export function isValidGameState(raw: unknown): raw is GameState {
   );
 }
 
+function isValidReplayLog(raw: unknown): raw is ReplayLog {
+  if (!isRecord(raw) || !isValidGameState(raw.start) || !Array.isArray(raw.actions)) return false;
+  return raw.actions.every((entry: unknown) => {
+    if (!isRecord(entry) || !isInt(entry.at) || !isRecord(entry.action)) return false;
+    const { kind, move, col } = entry.action;
+    if (kind === 'draft') return isRecord(move) && isTile(move.color) && isRecord(move.source) && isRecord(move.target);
+    return kind === 'continue' || (kind === 'wall' && isInt(col));
+  });
+}
+
 export function sanitizeBundle(raw: unknown): SavedBundle | null {
   if (!raw || typeof raw !== 'object') return null;
   const b = raw as Partial<SavedBundle>;
   if (!isValidGameState(b.state)) return null;
   const history = Array.isArray(b.history) ? b.history.filter(isValidGameState).slice(-MAX_UNDO) : [];
-  return { state: b.state, history };
+  return isValidReplayLog(b.replay) ? { state: b.state, history, replay: b.replay } : { state: b.state, history };
 }
 
 export function pushUndoHistory(history: GameState[], prev: GameState): GameState[] {
@@ -178,7 +200,7 @@ export function persistActiveGame(id: string, bundle: SavedBundle): number {
   } catch {
     // Fallback without undo history if localStorage quota is tight
     try {
-      localStorage.setItem(ACTIVE_KEY, JSON.stringify({ id, savedAt, bundle: { state: bundle.state, history: [] } }));
+      localStorage.setItem(ACTIVE_KEY, JSON.stringify({ id, savedAt, bundle: { ...bundle, history: [] } }));
     } catch {
       // Ignore storage failures in private browsing
     }
@@ -238,6 +260,32 @@ export function deleteSaveSlot(id: string): SaveSlot[] {
     // Ignore
   }
   return next;
+}
+
+export function listReplays(): SavedReplay[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(REPLAYS_KEY) ?? '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (r: unknown): r is SavedReplay =>
+        isRecord(r) && typeof r.gameId === 'string' && isInt(r.myIndex) && isValidReplayLog(r.log)
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveReplay(replay: SavedReplay): void {
+  let kept = [replay, ...listReplays().filter((r) => r.gameId !== replay.gameId)].slice(0, MAX_REPLAYS);
+  // Drop the oldest matches until the rest fit in storage
+  while (kept.length > 0) {
+    try {
+      localStorage.setItem(REPLAYS_KEY, JSON.stringify(kept));
+      return;
+    } catch {
+      kept = kept.slice(0, -1);
+    }
+  }
 }
 
 /** Encode a game state into a compact copyable save code for cross-device sharing offline. */

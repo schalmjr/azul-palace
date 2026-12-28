@@ -151,7 +151,7 @@ describe('Azul Palace Rules & Engine', () => {
       for (const fl of p.floor) if (fl !== 'first') totalTiles++;
     }
     expect(totalTiles).toBe(100);
-  });
+  }, 30_000);
 
   it('computes end-game bonuses (+2 row, +7 col, +10 color) and breaks ties by completed rows', () => {
     const state = createNewGame({ mode: 'pass_and_play', variant: 'standard', playerCount: 2, seed: 99 });

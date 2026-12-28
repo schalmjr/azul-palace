@@ -34,6 +34,6 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts', 'tests/**/*.test.{js,ts}'],
     // Needs the Firestore emulator: npm run test:rules
-    exclude: ['**/node_modules/**', ...(process.env.FIRESTORE_EMULATOR_HOST ? [] : ['tests/rooms.test.ts'])],
+    exclude: ['**/node_modules/**', ...(process.env.FIRESTORE_EMULATOR_HOST ? [] : ['tests/rooms.test.ts', 'tests/groups.test.ts'])],
   },
 });

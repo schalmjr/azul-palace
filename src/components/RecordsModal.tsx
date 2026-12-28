@@ -1,18 +1,21 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ACHIEVEMENTS, getDailyStreak, loadRecords } from '../engine/records';
 import { getTodayKey } from '../engine/daily';
+import { listReplays, type SavedReplay } from '../engine/storage';
 import { useLocale } from '../i18n';
 import { ModalDialog } from './ModalDialog';
 
 interface RecordsModalProps {
   open: boolean;
   onClose: () => void;
+  onWatchReplay: (replay: SavedReplay) => void;
 }
 
-export const RecordsModal: React.FC<RecordsModalProps> = ({ open, onClose }) => {
+export const RecordsModal: React.FC<RecordsModalProps> = ({ open, onClose, onWatchReplay }) => {
   const pt = useLocale() === 'pt-BR';
   const [tab, setTab] = useState<'stats' | 'achievements' | 'history'>('stats');
   const store = loadRecords();
+  const replays = useMemo(() => new Map(open ? listReplays().map((r) => [r.gameId, r]) : []), [open]);
   const today = getTodayKey();
   const daily = getDailyStreak(store.matches, today);
 
@@ -146,7 +149,17 @@ export const RecordsModal: React.FC<RecordsModalProps> = ({ open, onClose }) => 
                       {pt ? 'cores' : 'sets'}
                     </div>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
+                    {replays.has(m.id) && (
+                      <button
+                        type="button"
+                        onClick={() => onWatchReplay(replays.get(m.id)!)}
+                        className="mr-3 px-2.5 py-1.5 rounded-lg font-bold border cursor-pointer hover:bg-white/10"
+                        style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                      >
+                        ▶ Replay
+                      </button>
+                    )}
                     <span className="text-base font-display font-bold" style={{ color: 'var(--accent-primary)' }}>
                       {m.myScore}
                     </span>
