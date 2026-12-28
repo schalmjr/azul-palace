@@ -133,6 +133,14 @@ export const FinalScoreModal: React.FC<FinalScoreModalProps> = ({
   const board = getBoard(state.variant);
   const ranked = rankFinalScores(bonuses);
   const winners = state.winnerIndices.map((i) => state.players[i]?.name).join(' & ');
+  const ranks = ranked.reduce<number[]>((acc, cur, idx) => {
+    const prev = ranked[idx - 1];
+    const rank = prev && prev.totalScore === cur.totalScore && prev.completedRows === cur.completedRows
+      ? acc[idx - 1]
+      : idx + 1;
+    acc.push(rank);
+    return acc;
+  }, []);
 
   return (
     <ModalDialog
@@ -156,61 +164,64 @@ export const FinalScoreModal: React.FC<FinalScoreModalProps> = ({
           tabIndex={0}
           role="region"
           aria-label={pt ? 'Tabela de pontuação final' : 'Final score breakdown table'}
-          className="score-table-wrapper rounded-xl border"
-          style={{ borderColor: 'var(--border-subtle)' }}
+          className="score-table-wrapper"
         >
-          <table className="score-table text-sm">
-            <thead>
-              <tr style={{ background: 'var(--bg-surface-alt)', color: 'var(--text-secondary)' }}>
-                <th className="text-left px-3 py-2.5 font-semibold">{pt ? 'Jogador' : 'Player'}</th>
-                <th className="text-right px-3 py-2.5 font-semibold">{pt ? 'Parede' : 'Wall'}</th>
-                <th className="text-right px-3 py-2.5 font-semibold">{pt ? `Linhas (+${board.rowBonus})` : `Rows (+${board.rowBonus})`}</th>
-                <th className="text-right px-3 py-2.5 font-semibold">{pt ? `Colunas (+${board.colBonus})` : `Cols (+${board.colBonus})`}</th>
-                <th className="text-right px-3 py-2.5 font-semibold">{pt ? `5 Cores (+${board.colorBonus})` : `5-Sets (+${board.colorBonus})`}</th>
-                <th className="text-right px-3 py-2.5 font-bold">{pt ? 'Total' : 'Total'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ranked.map((b) => {
-                const p = state.players[b.playerIndex];
-                const isWinner = state.winnerIndices.includes(b.playerIndex);
-                return (
-                  <tr
-                    key={p.id}
-                    className="border-t"
-                    style={{
-                      borderColor: 'var(--border-subtle)',
-                      background: isWinner ? 'rgba(234, 179, 8, 0.1)' : undefined,
-                    }}
-                  >
-                    <th className="text-left px-3 py-2.5 font-bold" style={{ background: 'inherit' }}>
-                      {isWinner ? '👑 ' : ''}
-                      {p.name}
-                    </th>
-                    <td className="text-right px-3 py-2.5" data-label={pt ? 'Parede' : 'Wall'}>
-                      {b.wallScore}
-                    </td>
-                    <td className="text-right px-3 py-2.5" data-label={pt ? `Linhas (+${board.rowBonus})` : `Rows (+${board.rowBonus})`}>
-                      +{b.rowBonus} <span className="text-xs opacity-65">({b.completedRows})</span>
-                    </td>
-                    <td className="text-right px-3 py-2.5" data-label={pt ? `Colunas (+${board.colBonus})` : `Cols (+${board.colBonus})`}>
-                      +{b.colBonus} <span className="text-xs opacity-65">({b.completedCols})</span>
-                    </td>
-                    <td className="text-right px-3 py-2.5" data-label={pt ? `5 Cores (+${board.colorBonus})` : `5-Sets (+${board.colorBonus})`}>
-                      +{b.colorBonus} <span className="text-xs opacity-65">({b.completedColors.length})</span>
-                    </td>
-                    <td
-                      className="text-right px-3 py-2.5 font-display text-lg font-bold"
-                      data-label="Total"
-                      style={{ color: 'var(--accent-primary)' }}
+          <div className="score-table-frame">
+            <table className="score-table text-sm">
+              <thead>
+                <tr>
+                  <th scope="col" className="score-col-player">{pt ? 'Jogador' : 'Player'}</th>
+                  <th scope="col">{pt ? 'Parede' : 'Wall'}</th>
+                  <th scope="col">{pt ? `Linhas (+${board.rowBonus})` : `Rows (+${board.rowBonus})`}</th>
+                  <th scope="col">{pt ? `Colunas (+${board.colBonus})` : `Cols (+${board.colBonus})`}</th>
+                  <th scope="col">{pt ? `5 Cores (+${board.colorBonus})` : `5-Sets (+${board.colorBonus})`}</th>
+                  <th scope="col">{pt ? 'Total' : 'Total'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ranked.map((b, idx) => {
+                  const p = state.players[b.playerIndex];
+                  const isWinner = state.winnerIndices.includes(b.playerIndex);
+                  return (
+                    <tr
+                      key={p.id}
+                      className={isWinner ? 'score-row-winner' : undefined}
                     >
-                      {b.totalScore}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      <th scope="row" className="score-cell-player">
+                        <span className="score-player-inner">
+                          {isWinner ? (
+                            <span aria-hidden="true" className="score-rank-crown">👑</span>
+                          ) : (
+                            <span className="score-rank-num">{ranks[idx]}</span>
+                          )}
+                          <span className="score-player-name">{p.name}</span>
+                        </span>
+                      </th>
+                      <td className="score-cell-stat score-cell-wall" data-label={pt ? 'Parede' : 'Wall'}>
+                        <span className="score-val">{b.wallScore}</span>
+                      </td>
+                      <td className="score-cell-stat score-cell-rows" data-label={pt ? 'Linhas' : 'Rows'}>
+                        <span className={`score-val ${b.rowBonus === 0 ? 'score-val-zero' : ''}`}>+{b.rowBonus}</span>
+                        <span className="score-sub">{b.completedRows}×{board.rowBonus}</span>
+                      </td>
+                      <td className="score-cell-stat score-cell-cols" data-label={pt ? 'Colunas' : 'Cols'}>
+                        <span className={`score-val ${b.colBonus === 0 ? 'score-val-zero' : ''}`}>+{b.colBonus}</span>
+                        <span className="score-sub">{b.completedCols}×{board.colBonus}</span>
+                      </td>
+                      <td className="score-cell-stat score-cell-sets" data-label={pt ? '5 Cores' : '5-Sets'}>
+                        <span className={`score-val ${b.colorBonus === 0 ? 'score-val-zero' : ''}`}>+{b.colorBonus}</span>
+                        <span className="score-sub">{b.completedColors.length}×{board.colorBonus}</span>
+                      </td>
+                      <td className="score-cell-total" data-label="Total">
+                        <span className="score-total-num">{b.totalScore}</span>
+                        <span className="score-total-unit"> pts</span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         {/* Newly Unlocked Achievements */}

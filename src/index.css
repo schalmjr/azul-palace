@@ -79,10 +79,18 @@ dialog::backdrop {
   container-type: inline-size;
 }
 
+.score-table-frame {
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: var(--bg-surface);
+}
+
 .score-table {
   border-collapse: separate;
   border-spacing: 0;
   width: 100%;
+  font-variant-numeric: tabular-nums;
 }
 
 .score-table thead {
@@ -91,38 +99,290 @@ dialog::backdrop {
   z-index: 2;
 }
 
-.score-table tbody th {
+.score-table thead th {
+  padding: 0.65rem 0.75rem;
+  text-align: right;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+  background: var(--bg-surface-alt);
+  white-space: nowrap;
+}
+
+.score-table thead th.score-col-player {
+  text-align: left;
+}
+
+.score-table tbody th,
+.score-table tbody td {
+  padding: 0.7rem 0.75rem;
+  text-align: right;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  vertical-align: middle;
+}
+
+.score-table tbody th.score-cell-player {
   position: sticky;
   inset-inline-start: 0;
   z-index: 1;
+  text-align: left;
+  font-weight: 700;
+  color: var(--text-primary);
+  max-width: 13rem;
+}
+
+.score-table tbody tr.score-row-winner th,
+.score-table tbody tr.score-row-winner td {
+  background: var(--bg-surface-alt);
+  background: color-mix(in srgb, var(--accent-primary) 11%, var(--bg-surface));
+}
+
+.score-table tbody tr.score-row-winner th.score-cell-player {
+  box-shadow: inset 3px 0 0 var(--accent-primary);
+}
+
+.score-player-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.score-rank-crown {
+  flex-shrink: 0;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.score-rank-num {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--bg-slot);
+  border: 1px solid var(--border-subtle);
+}
+
+.score-player-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score-val {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.score-val-zero {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.score-sub {
+  display: inline-block;
+  margin-inline-start: 0.3rem;
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.score-total-num {
+  font-family: Georgia, Cambria, "Times New Roman", Times, serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1;
+}
+
+.score-row-winner .score-total-num {
+  color: var(--accent-primary);
+}
+
+.score-total-unit {
+  display: none;
 }
 
 @container (width < 520px) {
+  .score-table-frame {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
   .score-table,
-  .score-table thead,
-  .score-table tbody,
-  .score-table tr,
-  .score-table th,
-  .score-table td {
+  .score-table tbody {
     display: block;
+    width: 100%;
   }
 
   .score-table thead {
     display: none;
   }
 
-  .score-table tr {
-    margin-block-end: 0.75rem;
+  .score-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
+  .score-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "player player player total"
+      "wall   rows   cols   sets";
+    row-gap: 0.6rem;
+    column-gap: 0.35rem;
+    align-items: center;
     border: 1px solid var(--border-subtle);
-    border-radius: 0.75rem;
-    padding: 0.65rem;
+    border-radius: 0.875rem;
+    padding: 0.7rem;
     background: var(--bg-surface-alt);
   }
 
-  .score-table td[data-label]::before {
-    content: attr(data-label) ": ";
+  .score-table tbody tr.score-row-winner {
+    background: var(--bg-surface-alt);
+    background:
+      linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--accent-primary) 16%, transparent),
+        color-mix(in srgb, var(--accent-primary) 4%, transparent)
+      ),
+      var(--bg-surface-alt);
+    border-color: var(--border-strong);
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--accent-primary) 35%, transparent),
+      0 3px 10px color-mix(in srgb, var(--accent-primary) 14%, transparent);
+  }
+
+  .score-table tbody th.score-cell-player,
+  .score-table tbody td.score-cell-total,
+  .score-table tbody tr.score-row-winner th.score-cell-player,
+  .score-table tbody tr.score-row-winner td.score-cell-total {
+    position: static;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    max-width: none;
+  }
+
+  .score-table tbody th.score-cell-player {
+    grid-area: player;
+    font-size: 0.95rem;
+    min-width: 0;
+    padding-inline-end: 0.5rem;
+  }
+
+  .score-table tbody td.score-cell-total {
+    grid-area: total;
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 0.2rem;
+    white-space: nowrap;
+    position: relative;
+  }
+
+  .score-table tbody td.score-cell-total::before {
+    content: attr(data-label);
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .score-total-num {
+    font-size: 1.45rem;
+  }
+
+  .score-total-unit {
+    display: inline;
+    font-size: 0.7rem;
     font-weight: 600;
     color: var(--text-muted);
+  }
+
+  .score-table tbody td.score-cell-stat,
+  .score-table tbody tr.score-row-winner td.score-cell-stat {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.15rem;
+    padding: 0.45rem 0.2rem;
+    border-radius: 0.5rem;
+    background: var(--bg-slot);
+    border: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+    box-shadow: none;
+    text-align: center;
+    min-height: 3.55rem;
+  }
+
+  .score-table tbody tr.score-row-winner td.score-cell-stat {
+    background: color-mix(in srgb, var(--bg-slot) 88%, var(--bg-surface));
+    border-color: color-mix(in srgb, var(--accent-primary) 26%, var(--border-subtle));
+  }
+
+  .score-table tbody td.score-cell-wall { grid-area: wall; }
+  .score-table tbody td.score-cell-rows { grid-area: rows; }
+  .score-table tbody td.score-cell-cols { grid-area: cols; }
+  .score-table tbody td.score-cell-sets { grid-area: sets; }
+
+  .score-table tbody td.score-cell-stat::before {
+    content: attr(data-label);
+    font-size: 0.625rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .score-table tbody td.score-cell-stat .score-val {
+    font-size: 0.95rem;
+    line-height: 1.15;
+  }
+
+  .score-table tbody td.score-cell-stat .score-sub {
+    margin-inline-start: 0;
+    font-size: 0.65rem;
+    line-height: 1.1;
+  }
+}
+
+@container (width < 310px) {
+  .score-table tbody tr {
+    column-gap: 0.25rem;
+    padding: 0.6rem;
+  }
+
+  .score-table tbody td.score-cell-stat,
+  .score-table tbody tr.score-row-winner td.score-cell-stat {
+    padding: 0.4rem 0.1rem;
+  }
+
+  .score-table tbody td.score-cell-stat::before {
+    font-size: 0.5625rem;
+    letter-spacing: 0;
   }
 }
 
