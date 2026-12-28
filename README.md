@@ -6,6 +6,7 @@ An offline-first, learning-focused browser adaptation of the classic Portuguese 
 
 - **Authentic Classic & Gray Variant Azul Rules**: 100 Portuguese *azulejo* tiles (5 geometric colorblind-safe SVG patterns), 5/7/9 Factory Displays for 2/3/4 players, Center spill & `1` First Player Marker, Pattern Lines with live fit/overflow/points previews, exact horizontal + vertical adjacency Wall-Tiling scoring, Floor penalties, end-of-game bonuses (`+2` rows, `+7` columns, `+10` full color sets), and official tie-breakers.
 - **Learning-First UX**: Interactive 4-step Guided Tutorial, toggleable live Coach Hints with plain-language strategic explanations, hover/tap ghost previews, quick-reference Rules drawer, Round Recap scoring breakdowns, and chronological Table Log.
+- **Fits Your Screen**: On phones and upright tablets the factories, center and full board share one screen. Tiles slide from factory to line, leftovers spill to the Center, and walls score tile by tile (speed adjustable, or off).
 - **Game Modes**:
   - **Solo vs. AI**: Apprentice, Artisan, and Master Tiler difficulties (2–4 players).
   - **Pass & Play**: Local 2–4 player matches with optional privacy handoff screen.

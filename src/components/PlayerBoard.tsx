@@ -6,6 +6,7 @@ import { previewDraftMove, scoreWallPlacement } from '../engine/rules';
 import { useLocale } from '../i18n';
 import { AzulejoTile } from './AzulejoTile';
 import type { SelectedDraft } from './FactoryArea';
+import { spots } from './TileFlights';
 
 interface PlayerBoardProps {
   state: GameState;
@@ -49,7 +50,6 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
   const locale = useLocale();
   const pt = locale === 'pt-BR';
   const board = getBoard(state.variant);
-  const tileSize = compact ? 'sm' : 'md';
   const wallChoice =
     state.phase === 'wall_choice' && state.pendingWallChoice?.playerIndex === playerIndex
       ? state.pendingWallChoice
@@ -66,58 +66,60 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
 
   return (
     <div
-      className={`surface-board rounded-2xl p-3 sm:p-4 shadow-xl transition-all ${
+      className={`surface-board board-fit rounded-2xl shadow-xl transition-shadow ${compact ? 'board-fit-compact p-2' : 'p-3 sm:p-4'} ${
         isActiveTurn ? 'ring-2 ring-amber-400/70' : ''
       }`}
     >
-      {/* Player Header */}
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className="w-2.5 h-2.5 rounded-full shrink-0"
-            style={{ background: isActiveTurn ? 'var(--accent-primary)' : 'var(--text-muted)' }}
-          />
-          <h3 className="text-base sm:text-lg font-bold truncate" style={{ color: 'var(--text-primary)' }}>
-            {player.name}
-          </h3>
-          {player.isAI && (
+      {/* Player Header (phones show the name and score in the player cards) */}
+      {!compact && (
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2 min-w-0">
             <span
-              className="text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded"
-              style={{ background: 'var(--bg-surface-alt)', color: 'var(--text-muted)' }}
-            >
-              AI
-            </span>
-          )}
-          {player.hasFirstMarker && (
-            <span
-              className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
-              style={{ background: 'rgba(234, 179, 8, 0.2)', color: 'var(--accent-primary)' }}
-            >
-              {pt ? '1º Próx. Rodada' : '1st Next Round'}
-            </span>
-          )}
-        </div>
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{ background: isActiveTurn ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+            />
+            <h3 className="text-base sm:text-lg font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+              {player.name}
+            </h3>
+            {player.isAI && (
+              <span
+                className="text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded"
+                style={{ background: 'var(--bg-surface-alt)', color: 'var(--text-muted)' }}
+              >
+                AI
+              </span>
+            )}
+            {player.hasFirstMarker && (
+              <span
+                className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+                style={{ background: 'rgba(234, 179, 8, 0.2)', color: 'var(--accent-primary)' }}
+              >
+                {pt ? '1º Próx. Rodada' : '1st Next Round'}
+              </span>
+            )}
+          </div>
 
-        <div className="flex items-center gap-2">
-          <span
-            className="text-xs uppercase tracking-wider font-semibold"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            {pt ? 'Pontos' : 'Score'}
-          </span>
-          <span
-            className="text-xl sm:text-2xl font-display font-bold px-2.5 py-0.5 rounded-xl"
-            style={{ background: 'var(--bg-slot)', color: 'var(--accent-primary)' }}
-          >
-            {player.score}
-          </span>
+          <div className="flex items-center gap-2">
+            <span
+              className="text-xs uppercase tracking-wider font-semibold"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {pt ? 'Pontos' : 'Score'}
+            </span>
+            <span
+              className="text-xl sm:text-2xl font-display font-bold px-2.5 py-0.5 rounded-xl"
+              style={{ background: 'var(--bg-slot)', color: 'var(--accent-primary)' }}
+            >
+              {player.score}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Gray Wall Placement Banner (Variant Mode) */}
       {wallChoice && (
         <div
-          className="mb-3 px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-2"
+          className="mb-2 px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-2"
           style={{
             background: 'rgba(234, 179, 8, 0.14)',
             borderColor: 'var(--accent-primary)',
@@ -134,9 +136,9 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
       )}
 
       {/* Main Split: Pattern Lines (left) + Arrow + 5x5 Wall (right) */}
-      <div className="flex items-center justify-center gap-2 sm:gap-3.5 overflow-x-auto py-1">
+      <div className="board-fit-main flex items-center justify-center">
         {/* Pattern Lines (5 rows, right-aligned) */}
-        <div className="flex flex-col gap-1.5 sm:gap-2">
+        <div className="board-fit-rows">
           {player.patternLines.map((line, row) => {
             const preview =
               interactive && selected
@@ -154,6 +156,30 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                 ? (pt ? ILLEGAL_REASON_PT : ILLEGAL_REASON_EN)[preview.illegalReason]
                 : null;
 
+            // Live preview of the points this line would score and the tiles that wouldn't fit
+            const scorePreview = preview && isLegalTarget && (
+              <div className={`flex items-end leading-tight ${compact ? 'gap-0.5' : 'flex-col'}`}>
+                {preview.completesLine && (
+                  <span
+                    className={`text-[10px] sm:text-[11px] font-bold rounded px-1.5 ${
+                      compact ? 'bg-emerald-600 text-white' : 'py-0.5 bg-emerald-500/20 text-emerald-400'
+                    }`}
+                  >
+                    +{preview.estimatedWallPoints}
+                  </span>
+                )}
+                {preview.overflowToFloor > 0 && (
+                  <span
+                    className={`text-[10px] font-bold ${
+                      compact ? 'rounded px-1 bg-rose-600 text-white' : 'text-rose-400 mt-0.5'
+                    }`}
+                  >
+                    +{preview.overflowToFloor}↘
+                  </span>
+                )}
+              </div>
+            );
+
             return (
               <div
                 key={row}
@@ -168,34 +194,22 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                   e.preventDefault();
                   onPlaceTarget({ kind: 'line', row });
                 }}
-                className="flex items-center justify-end gap-1.5"
+                className="board-fit-row flex items-center justify-end gap-1.5"
               >
-                {/* Live ghost preview badge (points or overflow warning or blocked reason) */}
-                <div className="min-w-[2.6rem] sm:min-w-[3.4rem] flex justify-end">
-                  {preview && isLegalTarget && (
-                    <div className="flex flex-col items-end leading-tight">
-                      {preview.completesLine && (
-                        <span className="text-[10px] sm:text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">
-                          +{preview.estimatedWallPoints}
-                        </span>
-                      )}
-                      {preview.overflowToFloor > 0 && (
-                        <span className="text-[10px] font-bold text-rose-400 mt-0.5">
-                          +{preview.overflowToFloor}↘
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  {reasonText && (
-                    <span
-                      className="text-[9px] sm:text-[10px] text-right leading-tight max-w-[4.5rem] hidden sm:inline"
-                      style={{ color: 'var(--text-muted)' }}
-                      title={reasonText}
-                    >
-                      ✕
-                    </span>
-                  )}
-                </div>
+                {!compact && (
+                  <div className="min-w-[3.4rem] flex justify-end">
+                    {scorePreview}
+                    {reasonText && (
+                      <span
+                        className="text-[10px] text-right leading-tight"
+                        style={{ color: 'var(--text-muted)' }}
+                        title={reasonText}
+                      >
+                        ✕
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {/* Clickable Pattern Line Row */}
                 <button
@@ -204,14 +218,19 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                   onClick={() => isLegalTarget && onPlaceTarget({ kind: 'line', row })}
                   title={reasonText ?? `${pt ? 'Linha' : 'Row'} ${row + 1} (${line.count}/${line.capacity})`}
                   aria-label={`${pt ? 'Linha de Padrão' : 'Pattern Line'} ${row + 1}: ${line.count} / ${line.capacity}`}
-                  className={`flex items-center gap-1 sm:gap-1.5 p-1 rounded-xl border transition-all ${
+                  className={`board-fit-slots relative rounded-xl border transition-colors ${
                     isLegalTarget
-                      ? 'border-amber-400/80 bg-amber-500/12 hover:bg-amber-500/22 cursor-pointer scale-[1.01]'
+                      ? 'border-amber-400/80 bg-amber-500/12 hover:bg-amber-500/22 cursor-pointer'
                       : selected && interactive
                         ? 'border-transparent opacity-45 cursor-not-allowed'
                         : 'border-transparent'
                   } ${isCoachRow && isLegalTarget ? 'animate-pulse-ring ring-2 ring-amber-400' : ''}`}
                 >
+                  {compact && scorePreview && (
+                    <span className={`absolute z-10 ${row === WALL_SIZE - 1 ? 'left-0 -top-2' : 'right-full mr-1'}`}>
+                      {scorePreview}
+                    </span>
+                  )}
                   {/* Render slots from left to right; Azul fills pattern lines from RIGHT to LEFT */}
                   {Array.from({ length: line.capacity }, (_, slotIdx) => {
                     const rightOffset = line.capacity - 1 - slotIdx;
@@ -226,27 +245,20 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                     return (
                       <div
                         key={slotIdx}
-                        className="rounded-lg flex items-center justify-center p-0.5"
+                        data-spot={spots.line(playerIndex, row, rightOffset)}
+                        className="board-cell"
                         style={{
                           background: 'var(--bg-slot)',
                           border: '1px solid var(--border-subtle)',
                         }}
                       >
                         {hasExisting && line.color ? (
-                          <AzulejoTile color={line.color} size={tileSize} />
+                          <AzulejoTile color={line.color} size="fill" />
                         ) : willFillGhost && selected ? (
-                          <div className="opacity-65 ring-1 ring-amber-300 rounded-lg">
-                            <AzulejoTile color={selected.color} size={tileSize} />
+                          <div className="w-full h-full opacity-65 ring-1 ring-amber-300 rounded-lg">
+                            <AzulejoTile color={selected.color} size="fill" />
                           </div>
-                        ) : (
-                          <span
-                            className={
-                              compact
-                                ? 'w-7 h-7 sm:w-8 sm:h-8 block'
-                                : 'w-9 h-9 sm:w-11 sm:h-11 block'
-                            }
-                          />
-                        )}
+                        ) : null}
                       </div>
                     );
                   })}
@@ -257,15 +269,13 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
         </div>
 
         {/* Row → Wall Flow Arrows */}
-        <div className="flex flex-col gap-1.5 sm:gap-2 select-none" aria-hidden="true">
+        <div className="board-fit-rows select-none" aria-hidden="true">
           {player.patternLines.map((line, r) => {
             const full = line.count === line.capacity;
             return (
               <div
                 key={r}
-                className={`flex items-center justify-center font-bold text-xs sm:text-sm ${
-                  compact ? 'h-9 sm:h-10' : 'h-11 sm:h-13'
-                }`}
+                className="board-fit-row flex items-center justify-center font-bold text-xs sm:text-sm"
                 style={{ color: full ? 'var(--accent-primary)' : 'var(--text-muted)' }}
               >
                 →
@@ -275,9 +285,9 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
         </div>
 
         {/* 5x5 Royal Palace Wall */}
-        <div className="flex flex-col gap-1.5 sm:gap-2">
+        <div className="board-fit-rows">
           {Array.from({ length: WALL_SIZE }, (_, row) => (
-            <div key={row} className="flex items-center gap-1 sm:gap-1.5 p-1">
+            <div key={row} className="board-fit-row board-fit-slots border border-transparent">
               {Array.from({ length: WALL_SIZE }, (_, col) => {
                 const placed = player.wall[row][col];
                 const guideColor = getPrintedColor(state.variant, row, col);
@@ -293,11 +303,11 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                       key={col}
                       type="button"
                       onClick={() => onChooseWallCol(col)}
-                      className="relative rounded-lg p-0.5 ring-2 ring-amber-400 animate-pulse-ring cursor-pointer"
+                      className="board-cell relative ring-2 ring-amber-400 animate-pulse-ring cursor-pointer"
                       style={{ background: 'rgba(234,179,8,0.18)' }}
                       aria-label={`${pt ? 'Colocar na Linha' : 'Place at Row'} ${row + 1}, ${pt ? 'Coluna' : 'Col'} ${col + 1} (+${choicePts})`}
                     >
-                      <AzulejoTile color={wallChoice.color} size={tileSize} ghost />
+                      <AzulejoTile color={wallChoice.color} size="fill" ghost />
                       <span className="absolute -top-2 -right-2 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 shadow">
                         +{choicePts}
                       </span>
@@ -308,21 +318,20 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                 return (
                   <div
                     key={col}
-                    className="relative rounded-lg flex items-center justify-center p-0.5"
+                    data-spot={spots.wall(playerIndex, row, col)}
+                    className="relative board-cell"
                     style={{
                       background: 'var(--bg-slot)',
                       border: '1px solid var(--border-subtle)',
                     }}
                   >
                     {placed ? (
-                      <AzulejoTile color={placed} size={tileSize} animatePop />
+                      <AzulejoTile color={placed} size="fill" animatePop />
                     ) : guideColor ? (
-                      <AzulejoTile color={guideColor} size={tileSize} ghost />
+                      <AzulejoTile color={guideColor} size="fill" ghost />
                     ) : (
                       <span
-                        className={`flex items-center justify-center text-[10px] ${
-                          compact ? 'w-7 h-7 sm:w-8 sm:h-8' : 'w-9 h-9 sm:w-11 sm:h-11'
-                        }`}
+                        className="text-[10px]"
                         style={{ color: 'var(--text-muted)' }}
                       >
                         ✦
@@ -355,47 +364,54 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
             onPlaceTarget({ kind: 'floor' });
           }
         }}
-        className="mt-3 pt-3 border-t"
+        className={`border-t ${compact ? 'mt-1.5 pt-1.5 flex items-center justify-between gap-2' : 'mt-3 pt-3'}`}
+        aria-label={pt ? 'Linha do Chão (Penalidades)' : 'Floor Line (Penalties)'}
+        role="group"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
-        <div className="flex items-center justify-between gap-2 mb-1.5">
-          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            {pt ? 'Linha do Chão (Penalidades)' : 'Floor Line (Penalties)'}
-          </span>
+        <div className={`flex items-center justify-between gap-2 ${compact ? 'order-last flex-1 justify-end min-w-0' : 'mb-1.5 min-h-7'}`}>
+          {!(compact && interactive && selected) && (
+            <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              {compact ? (pt ? 'Chão' : 'Floor') : pt ? 'Linha do Chão (Penalidades)' : 'Floor Line (Penalties)'}
+            </span>
+          )}
           {interactive && selected && (
             <button
               type="button"
               onClick={() => onPlaceTarget({ kind: 'floor' })}
-              className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+              className={`text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${compact ? 'min-h-9 w-full px-1' : 'px-2.5 py-1'} ${
                 coachTarget?.kind === 'floor'
                   ? 'border-amber-400 bg-amber-500/20 text-amber-300'
                   : 'border-rose-500/50 bg-rose-500/12 text-rose-300 hover:bg-rose-500/25'
               }`}
             >
-              {pt
-                ? `Enviar ao Chão (-${floorPreview?.floorPenaltyDelta ?? 0} pts)`
-                : `Drop to Floor (-${floorPreview?.floorPenaltyDelta ?? 0} pts)`}
+              {compact
+                ? `${pt ? 'Chão' : 'Floor'} -${floorPreview?.floorPenaltyDelta ?? 0}`
+                : pt
+                  ? `Enviar ao Chão (-${floorPreview?.floorPenaltyDelta ?? 0} pts)`
+                  : `Drop to Floor (-${floorPreview?.floorPenaltyDelta ?? 0} pts)`}
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className={`flex items-center ${compact ? 'gap-0.5' : 'gap-1.5'}`}>
           {board.floorPenalties.map((pen, idx) => {
             const item = player.floor[idx];
             return (
               <div key={idx} className="flex flex-col items-center gap-0.5 shrink-0">
-                <span className="text-[10px] font-bold text-rose-400">{pen}</span>
+                {!compact && <span className="text-[10px] font-bold text-rose-400">{pen}</span>}
                 <div
-                  className="rounded-lg flex items-center justify-center p-0.5"
+                  data-spot={spots.floor(playerIndex, idx)}
+                  className="board-cell board-cell-floor"
                   style={{
                     background: 'var(--bg-slot)',
                     border: '1px solid var(--border-subtle)',
                   }}
                 >
                   {item ? (
-                    <AzulejoTile color={item} size="sm" animatePop />
+                    <AzulejoTile color={item} size="fill" animatePop />
                   ) : (
-                    <span className="w-7 h-7 sm:w-8 sm:h-8 block" />
+                    compact && <span className="text-[10px] font-bold text-rose-400">{pen}</span>
                   )}
                 </div>
               </div>

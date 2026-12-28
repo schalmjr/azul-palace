@@ -80,6 +80,17 @@ describe('Crystal Mosaic', () => {
     expect(plain.lastRoundRecap!.summaries[0].placements[0]).not.toHaveProperty('doubled');
   });
 
+  it('breaks a finished line onto the floor when only another color\'s printed space is left', () => {
+    const s = readyToTile('crystal_double', 0, 'red');
+    const { wall } = s.players[0];
+    wall[2][0] = wall[1][2] = wall[3][3] = wall[4][4] = 'red';
+    const end = finishDraft(s);
+    expect(end.phase).toBe('round_recap');
+    expect(end.players[0].wall[0]).toEqual([null, null, null, null, null]);
+    expect(end.players[0].patternLines[0].count).toBe(0);
+    expect(end.lastRoundRecap!.summaries[0]).toMatchObject({ placements: [], floorItems: ['red'], floorPenalty: 1 });
+  });
+
   it('uses the lighter floor line on both sides', () => {
     for (const side of SIDES) {
       expect([0, 1, 2, 3, 4, 5, 6, 7, 9].map((n) => calculateFloorPenalty(n, side))).toEqual([0, 1, 1, 2, 4, 5, 7, 10, 10]);

@@ -5,10 +5,11 @@ import { useLocale } from '../i18n';
 interface TutorialBannerProps {
   state: GameState;
   hasSelection: boolean;
+  compact?: boolean;
   onDismiss: () => void;
 }
 
-export const TutorialBanner: React.FC<TutorialBannerProps> = ({ state, hasSelection, onDismiss }) => {
+export const TutorialBanner: React.FC<TutorialBannerProps> = ({ state, hasSelection, compact = false, onDismiss }) => {
   const pt = useLocale() === 'pt-BR';
   if (!state.tutorialActive) return null;
 
@@ -50,7 +51,7 @@ export const TutorialBanner: React.FC<TutorialBannerProps> = ({ state, hasSelect
 
   return (
     <div
-      className="rounded-2xl px-4 py-3 border flex items-start justify-between gap-3 shadow-md"
+      className={`rounded-2xl border flex items-start justify-between shadow-md ${compact ? 'px-2.5 py-1.5 gap-1' : 'px-4 py-3 gap-3'}`}
       style={{
         background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.2), rgba(234, 179, 8, 0.14))',
         borderColor: 'var(--border-strong)',
@@ -68,7 +69,7 @@ export const TutorialBanner: React.FC<TutorialBannerProps> = ({ state, hasSelect
             {title}
           </strong>
         </div>
-        <p className="text-xs sm:text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+        <p className={compact ? 'text-[11px] leading-snug mt-0.5' : 'text-xs sm:text-sm mt-1 leading-relaxed'} style={{ color: 'var(--text-secondary)' }}>
           {body}
         </p>
       </div>
