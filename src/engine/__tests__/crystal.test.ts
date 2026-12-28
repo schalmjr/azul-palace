@@ -5,7 +5,7 @@ import { chooseAIMove, chooseAIWallCol } from '../ai';
 import { getPrintedColor } from '../boards';
 import { TILE_COLORS } from '../constants';
 import { applyDraftMove, applyWallColumnChoice, continueFromRoundRecap, createNewGame } from '../gameReducer';
-import { calculateFinalBonuses, calculateFloorPenalty, canCompleteAnyRow, getLegalWallCols, scoreWallPlacement } from '../rules';
+import { calculateFinalBonuses, calculateFloorPenalty, canCompleteAnyRow, canCompleteRow, getLegalDraftMoves, getLegalWallCols, scoreWallPlacement } from '../rules';
 import { searchBestMove } from '../search';
 import { isValidGameState } from '../storage';
 import { isLegalOnlineDeal, isLegalTransition } from '../verify';
@@ -100,6 +100,31 @@ describe('Crystal Mosaic', () => {
     expect(canCompleteAnyRow(wall, 'crystal_double')).toBe(false);
   });
 
+  it('counts a row as blocked when its unfinished line has a color with no space left', () => {
+    const wall = emptyWall();
+    for (let i = 0; i < 4; i++) wall[i][i] = 'blue';
+    expect(canCompleteRow(wall, 'variant', 4)).toBe(true);
+    wall[4][4] = 'red';
+    expect(canCompleteRow(wall, 'variant', 4)).toBe(false);
+  });
+
+  it('lets the look-ahead see that the match ends when nobody can complete a row', () => {
+    const s = readyToTile('crystal_double', 0, 'red');
+    s.players[0].patternLines[0] = { capacity: 1, color: null, count: 0 };
+    /** How much 20 more points are worth to player 1, who makes the round's last move from 10 behind. */
+    const worth = (rivalWall: ReturnType<typeof emptyWall>) => {
+      const value = (score: number) => {
+        const walls = [rivalWall, blockedWall()];
+        const players = s.players.map((p, i) => ({ ...p, wall: walls[i], score: i ? score : 30 }));
+        return searchBestMove({ ...s, players }, { maxNodes: 100 })!.value;
+      };
+      return value(40) - value(20);
+    };
+    // Just the points while the match goes on, and also the win when it ends here
+    expect(worth(emptyWall())).toBeCloseTo(20);
+    expect(worth(blockedWall())).toBeGreaterThan(21);
+  });
+
   it('ends the match with final scores once nobody can complete a row', () => {
     const s = readyToTile('crystal_double', 0, 'red');
     s.players[0].wall = blockedWall();
@@ -120,17 +145,19 @@ describe('Crystal Mosaic', () => {
   });
 
   it('ends real games in which taking the first open space blocked every row', () => {
-    for (const seed of [79191, 102948]) {
+    for (const seed of [11, 131, 143]) {
       let s = createNewGame({ mode: 'pass_and_play', variant: 'crystal_double', playerCount: 2, seed });
-      for (let i = 0; i < 400 && s.phase !== 'game_over'; i++) {
-        if (s.phase === 'drafting') s = applyDraftMove(s, searchBestMove(s, { maxNodes: 30_000 })!.move);
-        else if (s.phase === 'wall_choice') s = applyWallColumnChoice(s, s.pendingWallChoice!.legalCols[0]);
+      for (let i = 0; i < 600 && s.phase !== 'game_over'; i++) {
+        if (s.phase === 'drafting') {
+          const moves = getLegalDraftMoves(s);
+          s = applyDraftMove(s, moves.find((m) => m.target.kind === 'line') ?? moves[0]);
+        } else if (s.phase === 'wall_choice') s = applyWallColumnChoice(s, s.pendingWallChoice!.legalCols[0]);
         else s = continueFromRoundRecap(s);
       }
       expect(s.phase, `seed ${seed}`).toBe('game_over');
       expect(s.finalBonuses!.map((b) => b.completedRows)).toEqual([0, 0]);
     }
-  }, 60_000);
+  });
 
   it('uses the lighter floor line on both sides', () => {
     for (const side of SIDES) {

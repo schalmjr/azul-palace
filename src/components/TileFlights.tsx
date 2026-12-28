@@ -74,6 +74,7 @@ export class TileFlights extends React.Component<TileFlightsProps> {
     const empty: Snapshot = { drafted: [], marker: null, spilled: [], tiled: [] };
 
     if (frame && frame !== prev.frame && frame.kind === 'tiles') {
+      if (frame.placements.length === 0) return null;
       return { ...empty, tiled: frame.placements.map((pl) => rectOf(spots.line(pl.playerIndex, pl.row, 0))) };
     }
 
@@ -278,7 +279,7 @@ export class TileFlights extends React.Component<TileFlightsProps> {
   render(): React.ReactNode {
     const colors: (TileColor | 'first')[] = [...TILE_COLORS, 'first'];
     return (
-      <div aria-hidden="true">
+      <div aria-hidden="true" data-flights>
         <div ref={this.templates} hidden>
           {colors.map((color) => (
             <span key={color} data-template={color}>

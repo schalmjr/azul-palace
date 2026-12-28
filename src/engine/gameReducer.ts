@@ -20,7 +20,6 @@ import {
   WALL_SIZE,
 } from './constants';
 import { chooseAIWallCol } from './ai';
-import { isCrystalVariant } from './boards';
 import {
   calculateFinalBonuses,
   calculateFloorPenalty,
@@ -295,7 +294,8 @@ function finishWallTilingPhase(
     const summary = summaries[pIdx];
     const penalty = calculateFloorPenalty(player.floor.length, state.variant);
     const floorItems = [...player.floor];
-    const tookFirstMarker = floorItems.includes('first');
+    // Not read from the Floor: a full Floor has no space for the marker, but its taker still goes first
+    const tookFirstMarker = player.hasFirstMarker;
 
     if (tookFirstMarker) {
       nextFirstPlayerIndex = pIdx;
@@ -412,6 +412,15 @@ function processWallQueue(
         if (player.floor.length < MAX_FLOOR_SLOTS) player.floor.push(color);
         else lid.push(color);
       }
+      log = addLog(
+        log,
+        counter,
+        state.round,
+        playerIndex,
+        'penalty',
+        `${player.name} had no legal wall space left for ${COLOR_NAME_EN[color]} on Row ${row + 1}, so its tiles fell to the Floor.`,
+        `${player.name} não tinha mais espaço na parede para ${COLOR_NAME_PT[color]} na Linha ${row + 1}, e os azulejos caíram no Chão.`
+      );
       line.color = null;
       line.count = 0;
       continue;
@@ -438,21 +447,10 @@ function processWallQueue(
       };
     }
 
-    // Standard mode (1 col) or AI choosing best scoring col in Variant mode
-    let chosenCol = legalCols[0];
-    if (legalCols.length > 1 && isCrystalVariant(state.variant)) {
-      // Printed spaces are easy to waste, so weigh position as well as points
-      chosenCol = chooseAIWallCol({ ...state, players }, playerIndex, row, color, legalCols, player.aiDifficulty ?? 'artisan');
-    } else if (legalCols.length > 1) {
-      let bestPts = -1;
-      for (const col of legalCols) {
-        const pts = scoreWallPlacement(player.wall, row, col, state.variant).points;
-        if (pts > bestPts) {
-          bestPts = pts;
-          chosenCol = col;
-        }
-      }
-    }
+    const chosenCol =
+      legalCols.length > 1
+        ? chooseAIWallCol({ ...state, players }, playerIndex, row, color, legalCols, player.aiDifficulty ?? 'artisan')
+        : legalCols[0];
 
     // Place tile on Wall
     player.wall[row][chosenCol] = color;
@@ -524,8 +522,9 @@ function beginWallTiling(
   return processWallQueue(state, players, lid, queue, summaries, log, counter);
 }
 
-export function applyDraftMove(state: GameState, move: DraftMove): GameState {
-  if (state.phase !== 'drafting') return state;
+/** The table right after a draft, before turns pass or walls are tiled. Null when the move is not legal. */
+export function placeDraft(state: GameState, move: DraftMove): GameState | null {
+  if (state.phase !== 'drafting') return null;
 
   const pIdx = state.activePlayerIndex;
   const players = clonePlayers(state.players);
@@ -542,13 +541,13 @@ export function applyDraftMove(state: GameState, move: DraftMove): GameState {
 
   if (move.source.kind === 'factory') {
     const f = factories[move.source.index];
-    if (!f || f.length === 0) return state;
+    if (!f || f.length === 0) return null;
     const remaining: TileColor[] = [];
     for (const tile of f) {
       if (tile === move.color) draftedCount++;
       else remaining.push(tile);
     }
-    if (draftedCount === 0) return state;
+    if (draftedCount === 0) return null;
     factories[move.source.index] = [];
     for (const r of remaining) {
       center.push(r);
@@ -560,7 +559,7 @@ export function applyDraftMove(state: GameState, move: DraftMove): GameState {
       if (tile === move.color) draftedCount++;
       else remaining.push(tile);
     }
-    if (draftedCount === 0) return state;
+    if (draftedCount === 0) return null;
     center.length = 0;
     center.push(...remaining);
 
@@ -568,19 +567,14 @@ export function applyDraftMove(state: GameState, move: DraftMove): GameState {
       centerHasFirstMarker = false;
       tookFirstMarker = true;
       player.hasFirstMarker = true;
-      if (player.floor.length < MAX_FLOOR_SLOTS) {
-        player.floor.push('first');
-      } else {
-        // Even if floor is full, taking first marker still grants First Player next round!
-        // Official rule: replace nothing or track hasFirstMarker; we also note it on player.
-      }
+      if (player.floor.length < MAX_FLOOR_SLOTS) player.floor.push('first');
     }
   }
 
   // Validate and place drafted tiles
   if (move.target.kind === 'line') {
     const leg = checkPatternLineLegality(player, state.variant, move.target.row, move.color);
-    if (!leg.legal) return state;
+    if (!leg.legal) return null;
 
     const line = player.patternLines[move.target.row];
     const spaceLeft = line.capacity - line.count;
@@ -627,7 +621,7 @@ export function applyDraftMove(state: GameState, move: DraftMove): GameState {
     else if (tutorialStep === 1 && center.length > 0) tutorialStep = 1;
   }
 
-  const nextBase: GameState = {
+  return {
     ...state,
     players,
     factories,
@@ -648,17 +642,23 @@ export function applyDraftMove(state: GameState, move: DraftMove): GameState {
     log,
     actionCounter: nextCounter,
   };
+}
 
-  if (isDraftingPhaseComplete(nextBase)) {
-    return beginWallTiling(nextBase, players, lid, log, nextCounter);
+export function applyDraftMove(state: GameState, move: DraftMove): GameState {
+  const placed = placeDraft(state, move);
+  if (!placed) return state;
+  const { players } = placed;
+
+  if (isDraftingPhaseComplete(placed)) {
+    return beginWallTiling(placed, players, placed.lid, placed.log, placed.actionCounter);
   }
 
-  const nextPlayerIndex = (pIdx + 1) % players.length;
+  const nextPlayerIndex = (state.activePlayerIndex + 1) % players.length;
   const awaitingHandoff =
     state.mode === 'pass_and_play' && state.privacyHandoff && !players[nextPlayerIndex].isAI;
 
   return {
-    ...nextBase,
+    ...placed,
     activePlayerIndex: nextPlayerIndex,
     awaitingHandoff,
   };

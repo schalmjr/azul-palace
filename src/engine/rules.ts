@@ -218,7 +218,9 @@ export function previewDraftMove(state: GameState, playerIndex: number, move: Dr
       if (upper.color && upper.count === upper.capacity) {
         const cols = getLegalWallCols(simWall, state.variant, r, upper.color);
         if (cols.length > 0) {
-          simWall[r][cols[0]] = upper.color;
+          // Which space the player will choose is unknown, so assume the one worth most now
+          const points = cols.map((c) => scoreWallPlacement(simWall, r, c, state.variant).points);
+          simWall[r][cols[points.indexOf(Math.max(...points))]] = upper.color;
         }
       }
     }
@@ -313,8 +315,11 @@ export function hasCompletedAnyRow(wall: (TileColor | null)[][]): boolean {
   return countCompletedRows(wall) > 0;
 }
 
-/** Whether the row's empty spaces can still take the colors it lacks, one each. Walls only fill up, so a no is final. */
-function canCompleteRow(wall: (TileColor | null)[][], variant: WallVariant, row: number): boolean {
+/**
+ * Whether the row's empty spaces can still take the colors it lacks, one each. Walls only fill up, so a no is final.
+ * That includes a pattern line stuck with a color that has no space left: its row lacks that color for good.
+ */
+export function canCompleteRow(wall: (TileColor | null)[][], variant: WallVariant, row: number): boolean {
   const options = TILE_COLORS.filter((color) => !wall[row].includes(color)).map((color) =>
     getLegalWallCols(wall, variant, row, color)
   );
@@ -350,6 +355,11 @@ export function calculateFinalBonuses(
     colorBonus,
     totalScore: player.score + rowBonus + colBonus + colorBonus,
   };
+}
+
+/** Final standings: highest score first, ties broken by completed rows. */
+export function rankFinalScores(bonuses: FinalBonusBreakdown[]): FinalBonusBreakdown[] {
+  return [...bonuses].sort((a, b) => b.totalScore - a.totalScore || b.completedRows - a.completedRows);
 }
 
 /** Official Azul winner resolution: highest score, tiebreaker = most completed horizontal rows. */

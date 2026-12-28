@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import type { GameState } from '../types/game';
+import type { ReplayLog } from '../engine/replay';
 import {
   createSaveId,
   decodeSaveCode,
@@ -8,6 +9,7 @@ import {
   encodeSaveCode,
   listSaveSlots,
   upsertSaveSlot,
+  type SavedBundle,
   type SaveSlot,
 } from '../engine/storage';
 import {
@@ -23,20 +25,21 @@ import { ModalDialog } from './ModalDialog';
 interface SavesModalProps {
   open: boolean;
   onClose: () => void;
-  currentState: GameState | null;
+  currentBundle: SavedBundle | null;
   user: User | null;
   cloudSaves: CloudSaveDoc[];
   authNeedsBrowser: boolean;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
-  onLoadGame: (state: GameState) => void;
+  /** Saves from another device or a code hold only the board, so they come without a replay. */
+  onLoadGame: (state: GameState, replay?: ReplayLog) => void;
   onNotify: (msg: string) => void;
 }
 
 export const SavesModal: React.FC<SavesModalProps> = ({
   open,
   onClose,
-  currentState,
+  currentBundle,
   user,
   cloudSaves,
   authNeedsBrowser,
@@ -46,6 +49,7 @@ export const SavesModal: React.FC<SavesModalProps> = ({
   onNotify,
 }) => {
   const pt = useLocale() === 'pt-BR';
+  const currentState = currentBundle?.state ?? null;
   const [slots, setSlots] = useState<SaveSlot[]>(() => listSaveSlots());
   const [slotName, setSlotName] = useState('');
   const [importText, setImportText] = useState('');
@@ -67,7 +71,7 @@ export const SavesModal: React.FC<SavesModalProps> = ({
       name: label.slice(0, 60),
       kind: 'manual',
       savedAt: Date.now(),
-      bundle: { state: currentState, history: [] },
+      bundle: { state: currentState, history: [], replay: currentBundle?.replay },
     });
     setSlots(next);
     setSlotName('');
@@ -292,7 +296,7 @@ export const SavesModal: React.FC<SavesModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        onLoadGame(slot.bundle.state);
+                        onLoadGame(slot.bundle.state, slot.bundle.replay);
                         onClose();
                       }}
                       className="px-2.5 py-1 rounded-lg font-bold cursor-pointer"

@@ -3,7 +3,13 @@ import { applyDraftMove, applyWallColumnChoice, continueFromRoundRecap, createNe
 import { getLegalDraftMoves } from './rules';
 
 /** The Table Log is display text with no effect on play, so its wording is not compared. */
-const fingerprint = (state: GameState): string => JSON.stringify({ ...state, log: null });
+const fingerprint = (state: GameState): string =>
+  JSON.stringify({ ...state, log: null }, (_, value: unknown) =>
+    // Another version of the app may list the same fields in another order
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value
+  );
 
 function legalSuccessors(prev: GameState, next: GameState): GameState[] {
   switch (prev.phase) {

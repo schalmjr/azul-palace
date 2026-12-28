@@ -74,6 +74,14 @@ describe('match replay', () => {
     expect(buildReplaySteps({ ...log, actions: [log.actions[0], log.actions[0]] })).toBeNull();
   });
 
+  it('refuses Gray Wall matches against the computer recorded before it changed how it picks spaces', () => {
+    const start = createNewGame({ mode: 'solo', variant: 'variant', playerCount: 2, seed: 6 });
+    const log = recordAction(undefined, start, applyDraftMove(start, chooseAIMove(start, 'apprentice')!));
+    expect(buildReplaySteps(log)).toHaveLength(1);
+    expect(buildReplaySteps({ ...log, engine: undefined })).toBeNull();
+    expect(buildReplaySteps({ ...playMatch(6).log, engine: undefined })).not.toBeNull();
+  });
+
   it('survives being saved, and is dropped rather than losing the match when damaged', () => {
     const { states, log } = playMatch(7);
     const bundle = { state: states.at(-1)!, history: [], replay: log };
