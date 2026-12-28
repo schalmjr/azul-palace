@@ -4,7 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DIST_DIR = path.join(__dirname, 'dist');
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 
@@ -23,15 +22,29 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2',
 };
 
-function safeResolve(urlPathname) {
-  const clean = decodeURIComponent(urlPathname.split('?')[0]);
-  const rel = clean === '/' ? '/index.html' : clean;
-  const full = path.resolve(DIST_DIR, '.' + rel);
-  if (!full.startsWith(DIST_DIR)) return null;
-  return full;
+/** Absolute path inside distDir, or null when the URL is malformed or escapes it. */
+function safeResolve(distDir, urlPathname) {
+  let clean;
+  try {
+    clean = decodeURIComponent(urlPathname.split('?')[0]);
+  } catch {
+    return null;
+  }
+  if (clean.includes('\0')) return null;
+  const full = path.resolve(distDir, '.' + (clean === '/' ? '/index.html' : clean));
+  return full.startsWith(distDir + path.sep) ? full : null;
 }
 
-const server = http.createServer((req, res) => {
+function isFile(filePath) {
+  return fs.statSync(filePath, { throwIfNoEntry: false })?.isFile() ?? false;
+}
+
+function sendText(res, status, message) {
+  res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(message);
+}
+
+export const createAppServer = (distDir = path.join(__dirname, 'dist')) => http.createServer((req, res) => {
   const urlPath = req.url || '/';
 
   // Security headers compatible with Firebase Auth popup & PWA service worker
@@ -40,15 +53,27 @@ const server = http.createServer((req, res) => {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.writeHead(405, { 'Content-Type': 'text/plain' });
-    res.end('Method Not Allowed');
+    sendText(res, 405, 'Method Not Allowed');
     return;
   }
 
-  let filePath = safeResolve(urlPath);
-  if (!filePath || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+  let filePath = safeResolve(distDir, urlPath);
+  if (!filePath) {
+    sendText(res, 400, 'Bad Request');
+    return;
+  }
+  if (!isFile(filePath)) {
+    // A missing build asset must be a 404: HTML in its place would fail as a script
+    if (filePath.startsWith(path.join(distDir, 'assets') + path.sep)) {
+      sendText(res, 404, 'Not Found');
+      return;
+    }
     // SPA fallback to index.html
-    filePath = path.join(DIST_DIR, 'index.html');
+    filePath = path.join(distDir, 'index.html');
+    if (!isFile(filePath)) {
+      sendText(res, 503, 'The app has not been built. Run "npm run build" first.');
+      return;
+    }
   }
 
   const ext = path.extname(filePath).toLowerCase();
@@ -67,9 +92,13 @@ const server = http.createServer((req, res) => {
     res.end();
     return;
   }
-  fs.createReadStream(filePath).pipe(res);
+  fs.createReadStream(filePath)
+    .on('error', () => res.destroy())
+    .pipe(res);
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Azul Palace listening at http://localhost:${PORT}`);
-});
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  createAppServer().listen(PORT, HOST, () => {
+    console.log(`Azul Palace listening at http://localhost:${PORT}`);
+  });
+}

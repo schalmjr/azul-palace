@@ -1,0 +1,152 @@
+/** Runs the real online-table code against firestore.rules in the emulator: npm run test:rules */
+import { initializeApp } from 'firebase/app';
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, Timestamp, serverTimestamp, updateDoc, type Firestore } from 'firebase/firestore';
+import { describe, expect, it, vi } from 'vitest';
+
+const client = vi.hoisted(() => ({
+  db: null as unknown,
+  auth: { currentUser: null as { uid: string } | null },
+  OperationType: { CREATE: 'create', UPDATE: 'update', DELETE: 'delete', LIST: 'list', GET: 'get', WRITE: 'write' },
+  handleFirestoreError: (err: unknown): never => {
+    throw err;
+  },
+}));
+vi.mock('../src/firebase/client', () => client);
+
+import { chooseAIMove } from '../src/engine/ai';
+import { applyDraftMove, applyWallColumnChoice, continueFromRoundRecap } from '../src/engine/gameReducer';
+import type { WallVariant } from '../src/types/game';
+import {
+  canStandInForTurn,
+  createOnlineRoom,
+  isProposedEndVerified,
+  joinOnlineRoom,
+  parseRoomState,
+  pushOnlineMove,
+  reclaimOwnSeat,
+  resolveOnlineMatchEnd,
+  standInForAwayPlayer,
+  startOnlineRoom,
+  type OnlineRoom,
+} from '../src/firebase/rooms';
+
+const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? '').split(':');
+const dbs = new Map<string, Firestore>();
+function dbFor(uid: string): Firestore {
+  let db = dbs.get(uid);
+  if (!db) {
+    db = getFirestore(initializeApp({ projectId: 'demo-azul' }, uid));
+    // The emulator treats the bare token "owner" as an admin that bypasses rules
+    connectFirestoreEmulator(db, host, Number(port), { mockUserToken: uid === 'admin' ? 'owner' : { sub: uid } });
+    dbs.set(uid, db);
+  }
+  return db;
+}
+function as(uid: string) {
+  client.db = dbFor(uid);
+  client.auth.currentUser = { uid };
+}
+const read = async (code: string, uid = 'admin') => (await getDoc(doc(dbFor(uid), 'rooms', code))).data() as OnlineRoom;
+const ageBy = (code: string, ms: number) =>
+  updateDoc(doc(dbFor('admin'), 'rooms', code), { serverUpdatedAt: Timestamp.fromMillis(Date.now() - ms) });
+
+async function startTable(variant: WallVariant = 'standard'): Promise<string> {
+  as('alice');
+  const { code } = await createOnlineRoom('Alice', variant);
+  as('bob');
+  await joinOnlineRoom(code, 'Bob');
+  as('alice');
+  await startOnlineRoom(code);
+  return code;
+}
+
+async function playMove(code: string, room: OnlineRoom) {
+  const s = parseRoomState(room)!;
+  const next =
+    s.phase === 'drafting'
+      ? applyDraftMove(s, chooseAIMove(s, 'master')!)
+      : s.phase === 'wall_choice'
+        ? applyWallColumnChoice(s, s.pendingWallChoice!.legalCols[0])
+        : continueFromRoundRecap(s);
+  await pushOnlineMove(code, room.moves, next);
+}
+
+/** Play legal moves until someone proposes the match end. Returns proposer and the other player. */
+async function playToEnd(code: string) {
+  let room = await read(code);
+  for (let i = 0; i < 400 && room.status === 'playing'; i++) {
+    as(room.seats[room.turn]);
+    await playMove(code, room);
+    room = await read(code);
+  }
+  expect(room.status).toBe('pending_over');
+  return { proposer: room.pendingOverBy, other: room.owners.find((o) => o !== room.pendingOverBy)! };
+}
+
+// Full games are a few hundred emulator round trips
+describe('online tables under firestore.rules', { timeout: 60_000 }, () => {
+  it.each(['standard', 'variant'] as const)('plays a full %s game that the other player confirms', async (variant) => {
+    const code = await startTable(variant);
+    expect(parseRoomState(await read(code))!.variant).toBe(variant);
+    const { other } = await playToEnd(code);
+    expect(isProposedEndVerified(await read(code))).toBe(true);
+    as(other);
+    await resolveOnlineMatchEnd(code, true);
+    const done = await read(code);
+    expect(done.status).toBe('over');
+    expect(parseRoomState(done)!.phase).toBe('game_over');
+  });
+
+  it('lets the proposer finish an unanswered match, but only after the away window', async () => {
+    const code = await startTable();
+    const { proposer } = await playToEnd(code);
+    const pending = await read(code);
+    const finish = {
+      status: 'over',
+      stateJson: pending.pendingStateJson,
+      pendingStateJson: '',
+      pendingOverBy: '',
+    };
+    const direct = (extra = {}) =>
+      updateDoc(doc(dbFor(proposer), 'rooms', code), { ...finish, serverUpdatedAt: serverTimestamp(), ...extra });
+
+    await ageBy(code, 170_000);
+    await expect(direct()).rejects.toThrow(/PERMISSION_DENIED|permission/i);
+    await ageBy(code, 181_000);
+    await expect(direct({ stateJson: pending.stateJson })).rejects.toThrow(/PERMISSION_DENIED|permission/i);
+    as(proposer);
+    await resolveOnlineMatchEnd(code, true);
+    expect((await read(code)).status).toBe('over');
+  });
+
+  it('flags a proposed ending that does not follow from the agreed board', async () => {
+    const code = await startTable();
+    const room = await read(code);
+    const forged = { ...parseRoomState(room)!, phase: 'game_over' as const };
+    as('alice');
+    await pushOnlineMove(code, room.moves, forged);
+    expect(isProposedEndVerified(await read(code))).toBe(false);
+    as('bob');
+    await resolveOnlineMatchEnd(code, false);
+    expect((await read(code)).status).toBe('playing');
+  });
+
+  it('allows a stand-in only after 3 minutes, and lets the player reclaim the seat', async () => {
+    const code = await startTable();
+    as('bob');
+    expect(canStandInForTurn(await read(code), 'bob')).toBe(false);
+    await ageBy(code, 181_000);
+    await standInForAwayPlayer(code);
+    expect((await read(code)).seats).toEqual(['bob', 'bob']);
+    as('alice');
+    await reclaimOwnSeat(code);
+    expect((await read(code)).seats).toEqual(['alice', 'bob']);
+  });
+
+  it('blocks outsiders and out-of-turn moves', async () => {
+    const code = await startTable();
+    await expect(read(code, 'eve')).rejects.toThrow();
+    as('bob');
+    await expect(playMove(code, await read(code))).rejects.toThrow();
+  });
+});

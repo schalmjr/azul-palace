@@ -8,6 +8,7 @@
     "play:lan": "vite --host",
     "start": "node server.js",
     "test": "vitest run",
+    "test:rules": "npx --yes firebase-tools@14 --config firebase.emulator.json --project demo-azul emulators:exec --only firestore \"npx vitest run tests/rooms.test.ts\"",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },
@@ -25,6 +26,6 @@
     "tailwindcss": "^4.1.0",
     "typescript": "^5.7.3",
     "vite": "^6.2.0",
-    "vitest": "^3.2.4"
+    "vitest": "^4"
   }
 }

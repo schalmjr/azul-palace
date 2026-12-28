@@ -48,6 +48,7 @@ rules_version = '2';
 //       (d) propose match end (playing -> pending_over): seats[turn] writes pendingStateJson while preserving undisputed stateJson/round/turn, coupled to moves/{nextMove}
 //       (e) confirm match end (pending_over -> over): another seated owner copies prev.pendingStateJson into next.stateJson and clears pending*
 //       (f) dispute match end (pending_over -> playing): another seated owner clears pending* leaving undisputed stateJson/round/turn intact
+//       (e2) finalize unanswered match end (pending_over -> over): the proposer does the same as (e), only after >= 180s server time elapsed
 //       (g) away stand-in: seated member claims seats[turn] only after >= 180s server time elapsed
 //       (h) reclaim own seat: owner restores own taken seat ONLY (seats must change, serverUpdatedAt immutable)
 //     delete: denied
@@ -274,13 +275,13 @@ service cloud.firestore {
         && next.serverUpdatedAt == request.time;
     }
 
-    function validConfirmMatchEnd(roomCode) {
+    // Everything a pending_over -> over commit needs except WHO may do it
+    function commitsPendingEnd(roomCode) {
       let prev = resource.data;
       let next = request.resource.data;
       return isValidRoom(next, roomCode)
         && request.auth.uid in prev.owners
         && prev.pendingOverBy != ''
-        && prev.pendingOverBy != request.auth.uid
         && prev.pendingStateJson.size() > 0
         && next.stateJson == prev.pendingStateJson
         && next.pendingStateJson == ''
@@ -289,6 +290,18 @@ service cloud.firestore {
           'status', 'stateJson', 'pendingStateJson', 'pendingOverBy', 'serverUpdatedAt'
         ])
         && next.serverUpdatedAt == request.time;
+    }
+
+    function validConfirmMatchEnd(roomCode) {
+      return resource.data.pendingOverBy != request.auth.uid
+        && commitsPendingEnd(roomCode);
+    }
+
+    // Proposer finalizes alone once nobody has answered for the same window as an away stand-in
+    function validFinalizeUnansweredEnd(roomCode) {
+      return resource.data.pendingOverBy == request.auth.uid
+        && request.time.toMillis() - resource.data.serverUpdatedAt.toMillis() >= 180000
+        && commitsPendingEnd(roomCode);
     }
 
     function validDisputeMatchEnd(roomCode) {
@@ -394,7 +407,7 @@ service cloud.firestore {
       allow update: if isAuthenticated()
         && resource.data.status == 'pending_over'
         && request.resource.data.status == 'over'
-        && validConfirmMatchEnd(roomCode);
+        && (validConfirmMatchEnd(roomCode) || validFinalizeUnansweredEnd(roomCode));
 
       allow update: if isAuthenticated()
         && resource.data.status == 'pending_over'

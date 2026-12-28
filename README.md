@@ -20,6 +20,7 @@ An offline-first, learning-focused browser adaptation of the classic Portuguese 
 bun install      # or npm install
 npm run dev      # start local Vite dev server
 npm test         # run Vitest rules & engine test suite
+npm run test:rules  # run online tables against firestore.rules (needs Java)
 npm run build    # type-check & build production dist/
 npm start        # run Node.js production server on PORT (default 8080)
 ```

@@ -12,7 +12,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { GameState, PlayerCount, WallVariant } from '../types/game';
-import { createNewGame } from '../engine/gameReducer';
+import { continueFromRoundRecap, createNewGame } from '../engine/gameReducer';
 import { isValidGameState } from '../engine/storage';
 import { auth, db, handleFirestoreError, OperationType } from './client';
 
@@ -111,6 +111,32 @@ export function canConfirmMatchEnd(room: OnlineRoom, uid: string): boolean {
   );
 }
 
+/**
+ * The proposer may finalize a match end alone once everyone else has had the away window to answer.
+ * Mirrors validFinalizeUnansweredEnd in firestore.rules.
+ */
+export function canFinalizeUnansweredEnd(room: OnlineRoom, uid: string, now = Date.now()): boolean {
+  if (room.status !== 'pending_over' || room.pendingOverBy !== uid) return false;
+  const lastMs = timestampToMillis(room.serverUpdatedAt);
+  return lastMs > 0 && now - lastMs >= AWAY_TIMEOUT_MS;
+}
+
+/**
+ * True when the proposed ending is exactly what the engine produces from the last agreed board.
+ * Disputing such an ending can only lead back to the same recap, so the UI does not offer it.
+ */
+export function isProposedEndVerified(room: OnlineRoom): boolean {
+  if (room.status !== 'pending_over') return false;
+  try {
+    const agreed: unknown = JSON.parse(room.stateJson);
+    if (!isValidGameState(agreed)) return false;
+    const expected = continueFromRoundRecap(agreed);
+    return expected.phase === 'game_over' && JSON.stringify(expected) === room.pendingStateJson;
+  } catch {
+    return false;
+  }
+}
+
 export async function createOnlineRoom(displayName: string, variant: WallVariant): Promise<OnlineRoom> {
   const user = auth.currentUser;
   if (!user) throw new Error('Must be signed in to open an online table.');
@@ -205,7 +231,7 @@ export async function joinOnlineRoom(codeInput: string, displayName: string): Pr
   }
 }
 
-export async function startOnlineRoom(code: string, variant?: WallVariant): Promise<void> {
+export async function startOnlineRoom(code: string): Promise<void> {
   const user = auth.currentUser;
   if (!user) throw new Error('Must be signed in.');
   const ref = doc(db, 'rooms', code);
@@ -219,10 +245,9 @@ export async function startOnlineRoom(code: string, variant?: WallVariant): Prom
       if (room.status !== 'lobby') return;
       if (room.owners.length < 2) throw new Error('NEED_2_PLAYERS');
 
-      const chosenVariant = variant ?? room.variant;
       const state = createNewGame({
         mode: 'online',
-        variant: chosenVariant,
+        variant: room.variant,
         playerCount: room.owners.length as PlayerCount,
         playerNames: room.names,
         coachEnabled: false,
@@ -243,7 +268,6 @@ export async function startOnlineRoom(code: string, variant?: WallVariant): Prom
       tx.set(ref, {
         ...room,
         status: 'playing',
-        variant: chosenVariant,
         turn: 0,
         round: 1,
         moves: 1,
@@ -322,7 +346,7 @@ export async function pushOnlineMove(code: string, expectedMoves: number, nextSt
 
 /**
  * Confirm or dispute a proposed match ending.
- * - Accept: commits pendingStateJson into stateJson and sets status = 'over'.
+ * - Accept: another player (or the proposer, once the away window has passed) commits pendingStateJson into stateJson and sets status = 'over'.
  * - Dispute: discards pendingStateJson and returns status = 'playing' on the untouched undisputed stateJson.
  */
 export async function resolveOnlineMatchEnd(code: string, accept: boolean): Promise<void> {
@@ -335,7 +359,9 @@ export async function resolveOnlineMatchEnd(code: string, accept: boolean): Prom
       const snap = await tx.get(ref);
       if (!snap.exists()) return;
       const room = snap.data() as OnlineRoom;
-      if (!canConfirmMatchEnd(room, user.uid)) return;
+      const allowed =
+        canConfirmMatchEnd(room, user.uid) || (accept && canFinalizeUnansweredEnd(room, user.uid));
+      if (!allowed) return;
 
       if (accept) {
         tx.update(ref, {
