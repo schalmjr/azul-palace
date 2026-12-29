@@ -254,7 +254,7 @@ export const SummerPavilionApp: React.FC<SummerPavilionAppProps> = ({
     <div className="min-h-[100dvh] flex flex-col">
       {/* Top Bar */}
       <header
-        className="sticky top-0 z-20 backdrop-blur-md border-b px-3 sm:px-5 py-2.5"
+        className="sticky top-0 z-20 backdrop-blur-md border-b px-3 sm:px-5 pt-safe-2.5 pb-2.5"
         style={{ background: 'rgba(9, 13, 22, 0.82)', borderColor: 'var(--border-subtle)' }}
       >
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
