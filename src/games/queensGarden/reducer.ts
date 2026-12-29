@@ -15,14 +15,14 @@ import {
   QG_STARTING_JOKERS,
   QG_STARTING_SCORE,
   QG_STORAGE_TILE_LIMIT,
-  QG_TOTAL_JOKERS,
 } from './hex';
 import {
   canPlaceHexAt,
   computeQgFinalBreakdown,
   computeQgRoundScore,
   findBestPayment,
-  findValidExpansionPetal,
+  findBestExpansionPetal,
+  getValidExpansionPetals,
   previewAcquire,
 } from './rules';
 import type {
@@ -63,6 +63,27 @@ function drawQgTiles(
   }
 
   return { drawn, bag: nextBag, tower: nextTower, rngState: nextRng };
+}
+
+/**
+ * When bag and tower are both empty, no tiles cover the round stack anymore:
+ * its remaining expansions go face up into the display area.
+ */
+function revealUncoveredStack(
+  stack: readonly QgExpansionDef[],
+  topTiles: readonly QgHexTile[],
+  turnNumber: number
+): { stack: QgExpansionDef[]; revealed: QgDisplayCluster[] } {
+  if (topTiles.length > 0) return { stack: [...stack], revealed: [] };
+  return {
+    stack: [],
+    revealed: stack.map((expansion) => ({
+      id: `cluster-${expansion.id}-${turnNumber}`,
+      expansion,
+      tiles: [],
+      flipped: true,
+    })),
+  };
 }
 
 export function createQgGame(options: QgNewGameOptions): QgGameState {
@@ -130,7 +151,6 @@ export function createQgGame(options: QgNewGameOptions): QgGameState {
     futureStacks,
     displayClusters: [],
     supplyExpansions,
-    jokerSupply: QG_TOTAL_JOKERS - options.playerCount * QG_STARTING_JOKERS,
     bag: drawn.bag,
     tower: drawn.tower,
     winnerIndices: [],
@@ -165,13 +185,9 @@ function maybeQgHandoff(state: QgGameState, prevPlayerIndex: number): QgGameStat
 }
 
 /** Check if any Garden Feature on `player`'s board is now completely surrounded by 6 tiles and award Jokers! */
-function awardEncircledFeatureJokers(
-  player: QgPlayer,
-  jokerSupply: number
-): { player: QgPlayer; jokerSupply: number; awarded: number } {
+function awardEncircledFeatureJokers(player: QgPlayer): { player: QgPlayer; awarded: number } {
   let nextCells = player.cells;
   let nextJokers = player.jokers;
-  let nextSupply = jokerSupply;
   let awarded = 0;
 
   for (const cell of Object.values(player.cells)) {
@@ -185,9 +201,8 @@ function awardEncircledFeatureJokers(
     if (allSixFilled) {
       const reward = QG_FEATURE_JOKERS[cell.feature];
       const freeSpace = Math.max(0, QG_STORAGE_TILE_LIMIT - (player.storageTiles.length + nextJokers));
-      const gained = Math.min(reward, nextSupply, freeSpace);
+      const gained = Math.min(reward, freeSpace);
       nextJokers += gained;
-      nextSupply -= gained;
       awarded += gained;
       nextCells = {
         ...nextCells,
@@ -198,7 +213,6 @@ function awardEncircledFeatureJokers(
 
   return {
     player: awarded > 0 || nextCells !== player.cells ? { ...player, cells: nextCells, jokers: nextJokers } : player,
-    jokerSupply: nextSupply,
     awarded,
   };
 }
@@ -276,6 +290,8 @@ function advanceQgTurnOrRound(state: QgGameState, prevPlayerIndex: number): QgGa
       ? drawQgTiles(state.bag, nextTower, 4, state.rngState)
       : { drawn: [] as QgHexTile[], bag: state.bag, tower: nextTower, rngState: state.rngState };
 
+  const uncovered = revealUncoveredStack(nextRoundStack, drawn.drawn, state.turnNumber);
+
   const resetPlayers = scoredPlayers.map((p) => ({
     ...p,
     passed: false,
@@ -293,10 +309,10 @@ function advanceQgTurnOrRound(state: QgGameState, prevPlayerIndex: number): QgGa
       players: resetPlayers,
       currentPlayerIndex: starter,
       firstPlayerAvailable: true,
-      roundStack: nextRoundStack,
+      roundStack: uncovered.stack,
       stackTopTiles: drawn.drawn,
       futureStacks: restFuture,
-      displayClusters: [],
+      displayClusters: uncovered.revealed,
       supplyExpansions: nextSupplyExps,
       bag: drawn.bag,
       tower: drawn.tower,
@@ -356,7 +372,7 @@ export function applyQgAction(state: QgGameState, action: QgAction): QgGameState
       action.kind === 'acquire_color'
         ? { kind: 'color' as const, color: action.color }
         : { kind: 'pattern' as const, pattern: action.pattern };
-    const preview = previewAcquire(state, player, criteria);
+    const preview = previewAcquire(state, player, criteria, action.take);
     if (!preview.fitsStorage) return state;
 
     const takenClusterIndices = new Set(preview.expansions.map((e) => e.clusterIndex));
@@ -412,6 +428,9 @@ export function applyQgAction(state: QgGameState, action: QgAction): QgGameState
         nextBag = drawn.bag;
         nextTower = drawn.tower;
         nextRng = drawn.rngState;
+        const uncovered = revealUncoveredStack(nextRoundStack, nextStackTopTiles, state.turnNumber);
+        nextRoundStack = uncovered.stack;
+        nextDisplayClusters.push(...uncovered.revealed);
       } else {
         nextStackTopTiles = [];
       }
@@ -481,7 +500,7 @@ export function applyQgAction(state: QgGameState, action: QgAction): QgGameState
       jokers: player.jokers - payment.jokersUsed,
     };
 
-    const encircled = awardEncircledFeatureJokers(baseUpdated, state.jokerSupply + payment.jokersUsed);
+    const encircled = awardEncircledFeatureJokers(baseUpdated);
     const players = state.players.map((p, i) => (i === pIdx ? encircled.player : p));
     const bonusNote = encircled.awarded > 0 ? ` (+${encircled.awarded} Joker!)` : '';
     const logEntry = `${player.name} planted ${tile.color} ${tile.pattern} in the garden${bonusNote}.`;
@@ -490,7 +509,6 @@ export function applyQgAction(state: QgGameState, action: QgAction): QgGameState
       {
         ...state,
         players,
-        jokerSupply: encircled.jokerSupply,
         tower: [...state.tower, ...discardedTiles],
         supplyExpansions: [...state.supplyExpansions, ...discardedExps],
         turnNumber: state.turnNumber + 1,
@@ -505,8 +523,9 @@ export function applyQgAction(state: QgGameState, action: QgAction): QgGameState
     const exp = player.storageExpansions[action.expansionIndex];
     if (!exp || player.unlockedDocks.includes(action.dockIndex)) return state;
     const petalIndex =
-      action.petalIndex ?? findValidExpansionPetal(player, action.dockIndex, exp.color, exp.pattern);
+      action.petalIndex ?? findBestExpansionPetal(player, action.dockIndex, exp.color, exp.pattern);
     if (petalIndex === null) return state;
+    if (!getValidExpansionPetals(player, action.dockIndex, exp.color, exp.pattern).includes(petalIndex)) return state;
 
     const payment = findBestPayment(player, exp.color, exp.pattern, {
       kind: 'expansion',
@@ -545,7 +564,7 @@ export function applyQgAction(state: QgGameState, action: QgAction): QgGameState
       jokers: player.jokers - payment.jokersUsed,
     };
 
-    const encircled = awardEncircledFeatureJokers(baseUpdated, state.jokerSupply + payment.jokersUsed);
+    const encircled = awardEncircledFeatureJokers(baseUpdated);
     const players = state.players.map((p, i) => (i === pIdx ? encircled.player : p));
     const bonusNote = encircled.awarded > 0 ? ` (+${encircled.awarded} Joker!)` : '';
     const logEntry = `${player.name} expanded the garden with a ${exp.color} ${exp.pattern} Pavilion${bonusNote}.`;
@@ -554,7 +573,6 @@ export function applyQgAction(state: QgGameState, action: QgAction): QgGameState
       {
         ...state,
         players,
-        jokerSupply: encircled.jokerSupply,
         tower: [...state.tower, ...discardedTiles],
         supplyExpansions: [...state.supplyExpansions, ...discardedExps],
         turnNumber: state.turnNumber + 1,

@@ -69,14 +69,14 @@ export const SintraScoreTrack: React.FC<SintraScoreTrackProps> = ({ state, compa
         </div>
       </div>
 
-      {/* Broken Glass Track (0, -1, -2, -4, -6, -8, -11, -14, -18) */}
+      {/* Broken Glass Track */}
       <div>
         <div className="flex items-center justify-between mb-1">
           <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            💔 {pt ? 'Trilha de Vidro Quebrado (fim do jogo · -18 reinicia)' : 'Broken Glass Track (end-game penalty · wraps past -18)'}
+            💔 {pt ? 'Trilha de Vidro Quebrado (fim do jogo · -18 é pago na hora e volta ao 0)' : 'Broken Glass Track (end-game penalty · -18 is paid at once, back to 0)'}
           </span>
         </div>
-        <div className="grid grid-cols-9 gap-1">
+        <div className="grid grid-cols-10 gap-1">
           {SINTRA_BROKEN_PENALTIES.map((pen, stepIdx) => {
             const playersHere = state.players.filter((p) => p.brokenStep === stepIdx);
             const isDanger = stepIdx >= 6;

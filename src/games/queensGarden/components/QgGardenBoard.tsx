@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useLocale } from '../../../i18n';
 import {
   axialToPixel,
+  getFlowerCoords,
   QG_FACEDOWN_EXPANSION_COST,
   QG_FLOWER_CENTERS,
   QG_PATTERN_VALUE,
@@ -12,9 +13,9 @@ import {
 import {
   canPlaceHexAt,
   findBestPayment,
-  findValidExpansionPetal,
   getFeatureSurroundingProgress,
   getOpenDocks,
+  getValidExpansionPetals,
 } from '../rules';
 import type { QgAction, QgGameState, QgPlayer } from '../types';
 import {
@@ -38,7 +39,7 @@ interface QgGardenBoardProps {
   coachAction: QgAction | null;
   onSelectStorage: (item: QgSelectedStorageItem | null) => void;
   onPlaceTile: (tileIndex: number, targetKey: string) => void;
-  onPlaceExpansion: (expansionIndex: number, dockIndex: number) => void;
+  onPlaceExpansion: (expansionIndex: number, dockIndex: number, petalIndex: number) => void;
   onBuyFacedownExpansion: (dockIndex: number) => void;
   onPass: (discardTiles?: number[], discardExpansions?: number[]) => void;
 }
@@ -132,8 +133,8 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
             </div>
             <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
               {pt
-                ? `Armazém: ${usedTileSlots}/${QG_STORAGE_TILE_LIMIT} · Expansões: ${player.unlockedDocks.length}/5`
-                : `Storage: ${usedTileSlots}/${QG_STORAGE_TILE_LIMIT} · Expansions: ${player.unlockedDocks.length}/5`}
+                ? `Armazém: ${usedTileSlots}/${QG_STORAGE_TILE_LIMIT} · Expansões: ${player.unlockedDocks.length}/6`
+                : `Storage: ${usedTileSlots}/${QG_STORAGE_TILE_LIMIT} · Expansions: ${player.unlockedDocks.length}/6`}
             </div>
           </div>
         </div>
@@ -221,7 +222,7 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
         </div>
       )}
 
-      {/* Interactive 7-Flower Gosper Axial Hex Garden SVG */}
+      {/* Garden: the fountain board and the 6 expansion areas around it */}
       <div
         className="rounded-2xl border p-2 flex items-center justify-center overflow-hidden"
         style={{
@@ -235,29 +236,27 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
           role="img"
           aria-label={pt ? 'Tabuleiro Hexagonal do Jardim' : 'Hexagonal Garden Board'}
         >
-          {/* Open Expansion Docks (1..5) */}
+          {/* Free expansion areas (1..6) */}
           {QG_UNLOCKABLE_DOCKS.filter((d) => !player.unlockedDocks.includes(d)).map((dockIdx) => {
             const [cq, cr] = QG_FLOWER_CENTERS[dockIdx];
             const { x, y } = axialToPixel(cq, cr, HEX_R);
-            const canDropExp =
-              interactive &&
-              selectedItem?.kind === 'expansion' &&
-              selectedExp !== null &&
-              findValidExpansionPetal(player, dockIdx, selectedExp.color, selectedExp.pattern) !== null;
+            // Each valid petal is one way to turn the expansion, so the player picks where its hexagon goes
+            const petals =
+              interactive && selectedItem?.kind === 'expansion' && selectedExp !== null
+                ? getValidExpansionPetals(player, dockIdx, selectedExp.color, selectedExp.pattern)
+                : [];
             const canDropBlank = interactive && selectedItem?.kind === 'buy_facedown';
-            const clickable = canDropExp || canDropBlank;
+            const clickable = petals.length > 0 || canDropBlank;
+            const isCoachDock =
+              coachAction?.kind === 'place_expansion' && coachAction.dockIndex === dockIdx;
 
             return (
               <g
                 key={`dock-${dockIdx}`}
                 onClick={() => {
-                  if (canDropExp && selectedItem?.kind === 'expansion') {
-                    onPlaceExpansion(selectedItem.index, dockIdx);
-                  } else if (canDropBlank) {
-                    onBuyFacedownExpansion(dockIdx);
-                  }
+                  if (canDropBlank) onBuyFacedownExpansion(dockIdx);
                 }}
-                className={clickable ? 'cursor-pointer' : ''}
+                className={canDropBlank ? 'cursor-pointer' : ''}
               >
                 <circle
                   cx={x}
@@ -277,13 +276,41 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
                   fontWeight="700"
                   fill={clickable ? '#fde68a' : '#94a3b8'}
                 >
-                  {clickable ? (pt ? '+ Expandir' : '+ Expand') : `Dock ${dockIdx}`}
+                  {canDropBlank ? (pt ? '+ Expandir' : '+ Expand') : petals.length > 0 ? '🏛️' : `${pt ? 'Área' : 'Area'} ${dockIdx}`}
                 </text>
+                {getFlowerCoords(dockIdx)
+                  .filter((c) => petals.includes(c.petalIndex))
+                  .map((c) => {
+                    const p = axialToPixel(c.q, c.r, HEX_R);
+                    const isCoachPetal =
+                      isCoachDock && coachAction?.kind === 'place_expansion' && coachAction.petalIndex === c.petalIndex;
+                    return (
+                      <g
+                        key={c.petalIndex}
+                        className="cursor-pointer"
+                        onClick={() => {
+                          if (selectedItem?.kind === 'expansion') {
+                            onPlaceExpansion(selectedItem.index, dockIdx, c.petalIndex);
+                          }
+                        }}
+                      >
+                        <polygon
+                          points={hexPoints(p.x, p.y, HEX_R - 1.8)}
+                          fill={isCoachPetal ? 'rgba(34, 211, 238, 0.35)' : 'rgba(250, 204, 21, 0.28)'}
+                          stroke={isCoachPetal ? '#67e8f9' : '#fbbf24'}
+                          strokeWidth="2"
+                        />
+                        <text x={p.x} y={p.y} textAnchor="middle" dominantBaseline="central" fontSize="12" fill="#fde68a">
+                          +
+                        </text>
+                      </g>
+                    );
+                  })}
               </g>
             );
           })}
 
-          {/* All Unlocked Garden Hex Cells */}
+          {/* Hexagons in the garden */}
           {Object.values(player.cells).map((cell) => {
             const { x, y } = axialToPixel(cell.q, cell.r, HEX_R);
             const isLegalTileTarget =
@@ -315,7 +342,7 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
                     fontWeight="800"
                     fill={cell.featureScored ? '#fde68a' : '#a7f3d0'}
                   >
-                    {cell.featureScored ? '✓🃏' : `${prog.filled}/6 (+${fVis.jokers}🃏)`}
+                    {cell.featureScored ? '✓🃏' : `${prog.filled}/6 +${fVis.jokers}`}
                   </text>
                 </g>
               );

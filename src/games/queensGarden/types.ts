@@ -1,7 +1,7 @@
 import type { AIDifficulty } from '../../types/game';
 
 /** The 6 botanical tile colors in Azul: Queen's Garden. */
-export type QgColor = 'purple' | 'blue' | 'green' | 'lime' | 'yellow' | 'red';
+export type QgColor = 'purple' | 'blue' | 'green' | 'lime' | 'yellow' | 'lavender';
 
 /** The 6 botanical patterns (values 1..6 = both placement cost and scoring value). */
 export type QgPattern = 'tree' | 'bird' | 'butterfly' | 'flower' | 'star' | 'mosaic';
@@ -38,7 +38,7 @@ export interface QgGardenCell {
   key: string; // `${q},${r}`
   q: number;
   r: number;
-  /** Dock index: -1 for center Fountain flower, 0 for starter Statue flower, 1..5 for expansion docks. */
+  /** 0 for the starting fountain board, 1..6 for the expansion around it. */
   dockIndex: number;
   /** Non-null if this hex holds an ornamental garden feature (cannot place a tile on top). */
   feature?: QgFeature;
@@ -59,7 +59,7 @@ export interface QgPlayer {
   score: number;
   /** Hex garden cells keyed by `${q},${r}`. */
   cells: Record<string, QgGardenCell>;
-  /** Which expansion docks (1..5) have been installed. */
+  /** Which expansion docks (1..6) have been installed. */
   unlockedDocks: number[];
   /** Tiles stored on the Storage Board (tiles.length + jokers <= 12). */
   storageTiles: QgHexTile[];
@@ -110,8 +110,6 @@ export interface QgGameState {
   displayClusters: QgDisplayCluster[];
   /** Remaining face-down expansions available to buy for -6 pts. */
   supplyExpansions: QgExpansionDef[];
-  /** Shared Joker supply remaining (24 total in box). */
-  jokerSupply: number;
   /** Draw bag of 108 colored tiles. */
   bag: QgHexTile[];
   /** Discarded tiles in the Tower. */
@@ -135,9 +133,15 @@ export interface QgNewGameOptions {
   seed?: number;
 }
 
+/**
+ * Where to take a hexagon from when identical ones lie in several places:
+ * `color:pattern` -> display cluster id, or 'stack' for the round stack.
+ */
+export type QgTakeChoice = Record<string, string>;
+
 export type QgAction =
-  | { kind: 'acquire_color'; color: QgColor }
-  | { kind: 'acquire_pattern'; pattern: QgPattern }
+  | { kind: 'acquire_color'; color: QgColor; take?: QgTakeChoice }
+  | { kind: 'acquire_pattern'; pattern: QgPattern; take?: QgTakeChoice }
   | { kind: 'place_tile'; tileIndex: number; targetKey: string }
   | { kind: 'place_expansion'; expansionIndex: number; dockIndex: number; petalIndex?: number }
   | { kind: 'buy_facedown_expansion'; dockIndex: number }

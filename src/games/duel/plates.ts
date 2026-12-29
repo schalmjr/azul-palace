@@ -40,14 +40,16 @@ export const DUEL_SPECIAL_ROW_POINTS: readonly number[] = [1, 2, 3, 4, 5, 6] as 
  * - 9 'joker' plates (3 distinct colors + 1 rainbow joker space)
  * - 9 'special' plates (3 distinct colors + 1 auto-fill gold special space)
  * Every color appears evenly across both sets so all 5 colors stay balanced.
+ * Cells are [top left, top right, bottom left, bottom right]. Only the plates marked confirmed
+ * were compared with a photo of the real game.
  */
 export const DUEL_DOME_PLATES: readonly DuelDomePlateDef[] = [
   // 9 Joker Dome-Plates
   { id: 'dome-j1', kind: 'joker', cells: ['blue', 'cyan', 'yellow', 'joker'] },
   { id: 'dome-j2', kind: 'joker', cells: ['cyan', 'yellow', 'red', 'joker'] },
   { id: 'dome-j3', kind: 'joker', cells: ['yellow', 'red', 'black', 'joker'] },
-  { id: 'dome-j4', kind: 'joker', cells: ['red', 'black', 'blue', 'joker'] },
-  { id: 'dome-j5', kind: 'joker', cells: ['black', 'blue', 'cyan', 'joker'] },
+  { id: 'dome-j4', kind: 'joker', cells: ['joker', 'black', 'red', 'blue'] }, // confirmed
+  { id: 'dome-j5', kind: 'joker', cells: ['joker', 'blue', 'cyan', 'black'] }, // confirmed
   { id: 'dome-j6', kind: 'joker', cells: ['blue', 'yellow', 'red', 'joker'] },
   { id: 'dome-j7', kind: 'joker', cells: ['cyan', 'red', 'black', 'joker'] },
   { id: 'dome-j8', kind: 'joker', cells: ['yellow', 'black', 'blue', 'joker'] },
@@ -60,7 +62,7 @@ export const DUEL_DOME_PLATES: readonly DuelDomePlateDef[] = [
   { id: 'dome-s5', kind: 'special', cells: ['black', 'blue', 'yellow', 'special'] },
   { id: 'dome-s6', kind: 'special', cells: ['blue', 'red', 'black', 'special'] },
   { id: 'dome-s7', kind: 'special', cells: ['cyan', 'black', 'blue', 'special'] },
-  { id: 'dome-s8', kind: 'special', cells: ['yellow', 'blue', 'cyan', 'special'] },
+  { id: 'dome-s8', kind: 'special', cells: ['yellow', 'special', 'blue', 'cyan'] }, // confirmed
   { id: 'dome-s9', kind: 'special', cells: ['red', 'yellow', 'black', 'special'] },
 ] as const;
 

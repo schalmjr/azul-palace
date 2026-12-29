@@ -126,6 +126,12 @@ describe('Azul: Summer Pavilion — Setup & Board Geometry', () => {
       expect(outerCosts).toEqual([2, 3]);
     }
 
+    // Totals per bonus on the printed board, clockwise from the red star
+    const total = (b: (typeof SP_BONUS_SPACES)[number]) =>
+      b.adjacent.reduce((sum, ref) => sum + getSpaceCost('colored', ref.starId, ref.slotIndex), 0);
+    expect(SP_OUTER_STARS).toEqual(['red', 'blue', 'yellow', 'green', 'purple', 'orange']);
+    expect(pillars.map(total)).toEqual([8, 10, 12, 14, 16, 12]);
+
     // Both A-side and B-side have all 6 numbers {1..6} on every single star
     for (const side of ['colored', 'monochrome'] as const) {
       for (const starId of SP_ALL_STARS) {
@@ -291,17 +297,17 @@ describe('Azul: Summer Pavilion — Phase 2 Placement, Wilds, Scoring & Bonuses'
   it('triggers simultaneous Pillar + Statue (+3 total bonus picks) when 1 tile completes both', () => {
     const base = makeBaseTestState();
     const pillarPurple = SP_BONUS_SPACES.find((b) => b.id === 'pillar_purple')!;
-    const statuePG = SP_BONUS_SPACES.find((b) => b.id === 'statue_purple_green')!;
-    // Find their shared slot on purple star (slot 3, cost 2!)
+    const statuePO = SP_BONUS_SPACES.find((b) => b.id === 'statue_purple_orange')!;
+    // Find their shared slot on purple star (cost 2!)
     const shared = pillarPurple.adjacent.find((a) =>
-      statuePG.adjacent.some((b) => b.starId === a.starId && b.slotIndex === a.slotIndex)
+      statuePO.adjacent.some((b) => b.starId === a.starId && b.slotIndex === a.slotIndex)
     )!;
     expect(shared).toBeDefined();
 
     const stars = createEmptyStars();
-    for (const ref of [...pillarPurple.adjacent, ...statuePG.adjacent]) {
+    for (const ref of [...pillarPurple.adjacent, ...statuePO.adjacent]) {
       if (ref.starId === shared.starId && ref.slotIndex === shared.slotIndex) continue;
-      stars[ref.starId][ref.slotIndex] = ref.starId === 'center' ? (ref.slotIndex === 0 ? 'red' : 'blue') : ref.starId;
+      stars[ref.starId][ref.slotIndex] = ref.starId === 'center' ? (ref.slotIndex % 2 === 0 ? 'red' : 'blue') : ref.starId;
     }
 
     const cost = getSpaceCost('colored', shared.starId, shared.slotIndex);
@@ -324,7 +330,7 @@ describe('Azul: Summer Pavilion — Phase 2 Placement, Wilds, Scoring & Bonuses'
 
     expect(next.phase).toBe('bonus_pick');
     expect(next.pendingBonusPicks).toBe(3); // 1 (Pillar) + 2 (Statue) = 3!
-    expect(next.players[0].claimedBonuses).toEqual(expect.arrayContaining(['pillar_purple', 'statue_purple_green']));
+    expect(next.players[0].claimedBonuses).toEqual(expect.arrayContaining(['pillar_purple', 'statue_purple_orange']));
   });
 });
 

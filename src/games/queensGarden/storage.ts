@@ -1,12 +1,13 @@
 import type { QgGameState } from './types';
 
 export interface QgSavedBundle {
-  version: 1;
+  version: 2;
   savedAt: number;
   state: QgGameState;
   history: QgGameState[];
 }
 
+/** Version 2: official garden layout and colors. Version 1 matches used another board and can't continue. */
 const QG_ACTIVE_KEY = 'azul-palace-queens-garden-active-v1';
 const MAX_UNDO_HISTORY = 30;
 
@@ -32,10 +33,10 @@ export function loadActiveQgGame(): QgSavedBundle | null {
     const raw = localStorage.getItem(QG_ACTIVE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<QgSavedBundle>;
-    if (parsed.version !== 1 || !isValidQgState(parsed.state)) return null;
+    if (parsed.version !== 2 || !isValidQgState(parsed.state)) return null;
     const history = Array.isArray(parsed.history) ? parsed.history.filter(isValidQgState) : [];
     return {
-      version: 1,
+      version: 2,
       savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now(),
       state: parsed.state,
       history: history.slice(-MAX_UNDO_HISTORY),
@@ -48,7 +49,7 @@ export function loadActiveQgGame(): QgSavedBundle | null {
 export function persistActiveQgGame(state: QgGameState, history: QgGameState[]): void {
   try {
     const bundle: QgSavedBundle = {
-      version: 1,
+      version: 2,
       savedAt: Date.now(),
       state,
       history: history.slice(-MAX_UNDO_HISTORY),

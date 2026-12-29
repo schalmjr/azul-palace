@@ -19,7 +19,7 @@ export const QgRulesModal: React.FC<QgRulesModalProps> = ({ open, onClose }) => 
         },
         {
           title: '2. Coletar por Cor ou por Símbolo',
-          body: 'Escolha uma Cor (pegando apenas símbolos distintos) ou um Símbolo (pegando apenas cores distintas) de toda a Mesa e do Topo da Pilha. Seu armazém comporta no máximo 12 peças (incluindo Curingas) e 2 Expansões! Quando uma Expansão na mesa fica sem peças em cima, ela vira revelando seu hexágono impresso e um Pavilhão!',
+          body: 'Escolha uma Cor (pegando apenas símbolos distintos) ou um Símbolo (pegando apenas cores distintas) de toda a Mesa e do Topo da Pilha. De hexágonos idênticos você leva só um, à sua escolha. Seu armazém comporta no máximo 12 peças (incluindo Curingas) e 2 Expansões! Quando uma Expansão na mesa fica sem peças em cima, ela vira revelando seu hexágono impresso e um Pavilhão!',
         },
         {
           title: '3. Plantar no Jardim & Pagar Custos',
@@ -27,11 +27,11 @@ export const QgRulesModal: React.FC<QgRulesModalProps> = ({ open, onClose }) => 
         },
         {
           title: '4. Cercar Ornamentos para Ganhar Curingas!',
-          body: 'Preencha os 6 hexágonos ao redor de uma Fonte (+2🃏), Estátua (+2🃏) ou Pavilhão (+3🃏) para receber Curingas imediatamente! Você também pode comprar uma Expansão em branco (-6 pts) para abrir 7 novos espaços.',
+          body: 'Preencha os 6 hexágonos ao redor de uma Fonte (+1🃏), Estátua (+2🃏), Banco (+2🃏) ou Pavilhão (+3🃏) para receber Curingas imediatamente! Você também pode comprar uma Expansão em branco (-6 pts) para abrir 7 novos espaços.',
         },
         {
           title: '5. Roda da Rodada & Pontuação Final em Grupos',
-          body: 'Ao fim de cada rodada, pontue os 3 alvos da Roda + 1 pt por Pavilhão (quem passou primeiro perde -1 pt e começa a próxima). Após a 4ª rodada: +1 pt por Curinga guardado, menos o valor das peças que sobrarem no armazém, MAIS cada grupo conectado de 3+ da mesma Cor ou do mesmo Símbolo soma os valores dos símbolos — com +6 de bônus para grupos completos de 6!',
+          body: 'Ao fim de cada rodada, pontue os 3 alvos da Roda (cada cor vale 1 pt por hexágono; símbolos valem 1 a 3) + 1 pt por Pavilhão (quem passou primeiro perde -1 pt e começa a próxima). Após a 4ª rodada: +1 pt por Curinga guardado, menos o valor das peças que sobrarem no armazém, MAIS cada grupo conectado de 3+ da mesma Cor ou do mesmo Símbolo soma os valores dos símbolos — com +6 de bônus para grupos completos de 6!',
         },
       ]
     : [
@@ -41,7 +41,7 @@ export const QgRulesModal: React.FC<QgRulesModalProps> = ({ open, onClose }) => 
         },
         {
           title: '2. Acquire by Color or Pattern',
-          body: 'Declare a Color (taking distinct patterns) or a Pattern (taking distinct colors) across the Display and Round Stack top. Storage holds at most 12 tiles (including Jokers) and 2 Expansions! When a Display expansion has 0 tiles left on it, it flips face-up to reveal its printed hex and Pavilion!',
+          body: 'Declare a Color (taking distinct patterns) or a Pattern (taking distinct colors) across the Display and Round Stack top. Of identical hexagons you take only one, the one you choose. Storage holds at most 12 tiles (including Jokers) and 2 Expansions! When a Display expansion has 0 tiles left on it, it flips face-up to reveal its printed hex and Pavilion!',
         },
         {
           title: '3. Plant in Your Garden & Pay Costs',
@@ -49,11 +49,11 @@ export const QgRulesModal: React.FC<QgRulesModalProps> = ({ open, onClose }) => 
         },
         {
           title: '4. Surround Features for Free Jokers!',
-          body: 'Fill all 6 hexes surrounding a Fountain (+2🃏), Statue (+2🃏), or Pavilion (+3🃏) to immediately earn Jokers! You can also spend -6 pts to place a blank 7-hex Expansion.',
+          body: 'Fill all 6 hexes surrounding a Fountain (+1🃏), Statue (+2🃏), Bench (+2🃏), or Pavilion (+3🃏) to immediately earn Jokers! You can also spend -6 pts to place a blank 7-hex Expansion.',
         },
         {
           title: '5. Rotary Wheel & Connected-Group Final Scoring',
-          body: 'After each round, score the Wheel’s 3 targets plus +1 pt per Pavilion (first to pass takes 1st Player and -1 pt). After Round 4: +1 pt per remaining Joker, minus pattern values of leftover stored items, PLUS every connected group of 3+ matching Color or matching Pattern scores the sum of its pattern values — with a +6 bonus for full 6-hex groups!',
+          body: 'After each round, score the Wheel’s 3 targets (colors 1 pt per hexagon, patterns 1 to 3) plus +1 pt per Pavilion (first to pass takes 1st Player and -1 pt). After Round 4: +1 pt per remaining Joker, minus pattern values of leftover stored items, PLUS every connected group of 3+ matching Color or matching Pattern scores the sum of its pattern values — with a +6 bonus for full 6-hex groups!',
         },
       ];
 

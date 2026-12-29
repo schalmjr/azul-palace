@@ -205,8 +205,8 @@ export function previewDraftPlacement(
 }
 
 /**
- * Advance a player's broken glass marker by `steps`, applying immediate -18 wrap deductions
- * whenever stepping past index 8 (-18).
+ * Advance a player's broken glass marker by `steps`. Reaching the last space (-18) costs 18 points
+ * immediately and puts the marker back at the top.
  */
 export function advanceBrokenGlassTrack(
   score: number,
@@ -221,14 +221,11 @@ export function advanceBrokenGlassTrack(
 
   for (let i = 0; i < steps; i++) {
     nextStep++;
-    if (nextStep >= SINTRA_BROKEN_PENALTIES.length) {
-      // Stepping past -18 -> immediately deduct 18 and wrap marker back to step 1 (0 + 1 step)!
-      // Wait: rulebook says "If marker reaches -18 and further penalties are incurred, deduct 18 and reset to top (0)"
-      // So step 8 is -18; the 9th step deducts 18, resets to 0, then moves 1 step to index 1 (-1)!
+    if (nextStep >= SINTRA_BROKEN_PENALTIES.length - 1) {
       nextScore = Math.max(0, nextScore - 18);
       nextWrapped += 18;
       immediatePenalty += 18;
-      nextStep = 1;
+      nextStep = 0;
     }
   }
 

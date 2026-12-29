@@ -1,5 +1,5 @@
 import React from 'react';
-import { QG_PATTERN_VALUE } from '../hex';
+import { QG_FEATURE_JOKERS, QG_PATTERN_VALUE } from '../hex';
 import type { QgColor, QgFeature, QgPattern } from '../types';
 
 export interface QgColorVisual {
@@ -15,9 +15,9 @@ export const QG_COLOR_VISUALS: Record<QgColor, QgColorVisual> = {
   purple: {
     en: 'Purple',
     pt: 'Roxo',
-    bg: '#9333ea',
-    bgEnd: '#581c87',
-    border: '#d8b4fe',
+    bg: '#5b21b6',
+    bgEnd: '#2e1065',
+    border: '#a78bfa',
     ink: '#faf5ff',
   },
   blue: {
@@ -52,13 +52,13 @@ export const QG_COLOR_VISUALS: Record<QgColor, QgColorVisual> = {
     border: '#fef08a',
     ink: '#422006',
   },
-  red: {
-    en: 'Red',
-    pt: 'Vermelho',
-    bg: '#dc2626',
-    bgEnd: '#7f1d1d',
-    border: '#fca5a5',
-    ink: '#fef2f2',
+  lavender: {
+    en: 'Lavender',
+    pt: 'Lilás',
+    bg: '#d8a9f5',
+    bgEnd: '#b57edc',
+    border: '#f3e8ff',
+    ink: '#3b0764',
   },
 };
 
@@ -72,10 +72,10 @@ export const QG_PATTERN_VISUALS: Record<QgPattern, { en: string; pt: string; ico
 };
 
 export const QG_FEATURE_VISUALS: Record<QgFeature, { en: string; pt: string; icon: string; jokers: number }> = {
-  fountain: { en: 'Fountain', pt: 'Fonte', icon: '⛲', jokers: 2 },
-  statue: { en: 'Statue', pt: 'Estátua', icon: '🗿', jokers: 2 },
-  pavilion: { en: 'Pavilion', pt: 'Pavilhão', icon: '🏛️', jokers: 3 },
-  bench: { en: 'Bench', pt: 'Banco', icon: '🪑', jokers: 1 },
+  fountain: { en: 'Fountain', pt: 'Fonte', icon: '⛲', jokers: QG_FEATURE_JOKERS.fountain },
+  statue: { en: 'Statue', pt: 'Estátua', icon: '🗿', jokers: QG_FEATURE_JOKERS.statue },
+  pavilion: { en: 'Pavilion', pt: 'Pavilhão', icon: '🏛️', jokers: QG_FEATURE_JOKERS.pavilion },
+  bench: { en: 'Bench', pt: 'Banco', icon: '🪑', jokers: QG_FEATURE_JOKERS.bench },
 };
 
 const SIZE_PX: Record<'xs' | 'sm' | 'md', number> = {

@@ -8,7 +8,7 @@ import {
   toggleQgCoachHints,
 } from '../reducer';
 import { pushQgUndoHistory } from '../storage';
-import type { QgColor, QgGameState, QgNewGameOptions, QgPattern } from '../types';
+import type { QgColor, QgGameState, QgNewGameOptions, QgPattern, QgTakeChoice } from '../types';
 import { QgDisplayArea } from './QgDisplayArea';
 import { QgFinalScoreModal } from './QgFinalScoreModal';
 import { QgGardenBoard, type QgSelectedStorageItem } from './QgGardenBoard';
@@ -93,16 +93,16 @@ export const QgApp: React.FC<QgAppProps> = ({
     onUpdateState(next, pushQgUndoHistory(history, state));
   };
 
-  const handleAcquireColor = (color: QgColor) => {
+  const handleAcquireColor = (color: QgColor, take?: QgTakeChoice) => {
     if (!isHumanTurn) return;
     soundFx.playTilePlace(2);
-    commitState(applyQgAction(state, { kind: 'acquire_color', color }));
+    commitState(applyQgAction(state, { kind: 'acquire_color', color, take }));
   };
 
-  const handleAcquirePattern = (pattern: QgPattern) => {
+  const handleAcquirePattern = (pattern: QgPattern, take?: QgTakeChoice) => {
     if (!isHumanTurn) return;
     soundFx.playTilePlace(2);
-    commitState(applyQgAction(state, { kind: 'acquire_pattern', pattern }));
+    commitState(applyQgAction(state, { kind: 'acquire_pattern', pattern, take }));
   };
 
   const handlePlaceTile = (tileIndex: number, targetKey: string) => {
@@ -111,10 +111,10 @@ export const QgApp: React.FC<QgAppProps> = ({
     commitState(applyQgAction(state, { kind: 'place_tile', tileIndex, targetKey }));
   };
 
-  const handlePlaceExpansion = (expansionIndex: number, dockIndex: number) => {
+  const handlePlaceExpansion = (expansionIndex: number, dockIndex: number, petalIndex: number) => {
     if (!isHumanTurn) return;
     soundFx.playWallScore(3);
-    commitState(applyQgAction(state, { kind: 'place_expansion', expansionIndex, dockIndex }));
+    commitState(applyQgAction(state, { kind: 'place_expansion', expansionIndex, dockIndex, petalIndex }));
   };
 
   const handleBuyFacedownExpansion = (dockIndex: number) => {
@@ -263,10 +263,14 @@ export const QgApp: React.FC<QgAppProps> = ({
                     pt
                       ? 'Toque em um hexágono destacado (+) no seu jardim para plantar!'
                       : 'Tap any highlighted (+) hex in your garden to plant!'
-                  ) : selectedItem?.kind === 'expansion' || selectedItem?.kind === 'buy_facedown' ? (
+                  ) : selectedItem?.kind === 'expansion' ? (
                     pt
-                      ? 'Toque em uma Doca aberta (+ Expandir) ao redor do jardim!'
-                      : 'Tap an open Dock (+ Expand) around your garden!'
+                      ? 'Toque no espaço (+) onde o hexágono da Expansão deve ficar: isso define a área e o giro!'
+                      : 'Tap the (+) space where the Expansion’s hexagon should go: that sets its area and rotation!'
+                  ) : selectedItem?.kind === 'buy_facedown' ? (
+                    pt
+                      ? 'Toque em uma área livre (+ Expandir) ao redor do jardim!'
+                      : 'Tap a free area (+ Expand) around your garden!'
                   ) : (
                     pt
                       ? `Sua vez (${currentPlayer.name}) — colete por Cor/Símbolo na mesa ou selecione uma peça do Armazém para plantar.`
@@ -331,8 +335,8 @@ export const QgApp: React.FC<QgAppProps> = ({
                     ) : (
                       <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
                         {pt
-                          ? 'Dica: cerque Fontes, Estátuas e Pavilhões com 6 hexágonos para ganhar Curingas grátis!'
-                          : 'Tip: surround Fountains, Statues & Pavilions with 6 hexes to earn free Jokers!'}
+                          ? 'Dica: cerque Fontes, Estátuas, Bancos e Pavilhões com 6 hexágonos para ganhar Curingas grátis!'
+                          : 'Tip: surround Fountains, Statues, Benches & Pavilions with 6 hexes to earn free Jokers!'}
                       </p>
                     )}
                   </div>

@@ -23,7 +23,7 @@ const COLOR_EN: Record<QgColor, string> = {
   green: 'Dark Green',
   lime: 'Light Green',
   yellow: 'Yellow',
-  red: 'Red',
+  lavender: 'Lavender',
 };
 const COLOR_PT: Record<QgColor, string> = {
   purple: 'Roxo',
@@ -31,7 +31,7 @@ const COLOR_PT: Record<QgColor, string> = {
   green: 'Verde Escuro',
   lime: 'Verde Claro',
   yellow: 'Amarelo',
-  red: 'Vermelho',
+  lavender: 'Lilás',
 };
 
 const PATTERN_EN: Record<QgPattern, string> = {

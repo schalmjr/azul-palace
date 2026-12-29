@@ -14,7 +14,7 @@ export const QG_COLORS: readonly QgColor[] = [
   'green',
   'lime',
   'yellow',
-  'red',
+  'lavender',
 ] as const;
 
 export const QG_PATTERNS: readonly QgPattern[] = [
@@ -36,16 +36,15 @@ export const QG_PATTERN_VALUE: Record<QgPattern, number> = {
 };
 
 export const QG_FEATURE_JOKERS: Record<QgFeature, number> = {
-  bench: 1,
-  fountain: 2,
+  fountain: 1,
   statue: 2,
+  bench: 2,
   pavilion: 3,
 };
 
 export const QG_MAX_ROUNDS = 4;
 export const QG_STARTING_SCORE = 15;
 export const QG_STARTING_JOKERS = 3;
-export const QG_TOTAL_JOKERS = 24;
 export const QG_STORAGE_TILE_LIMIT = 12; // includes jokers!
 export const QG_STORAGE_EXPANSION_LIMIT = 2;
 export const QG_FACEDOWN_EXPANSION_COST = 6;
@@ -58,28 +57,29 @@ export const QG_STACK_SIZE_BY_PLAYERS: Record<2 | 3 | 4, number> = {
 };
 
 /**
- * 4-Round Rotary Scoring Wheel quadrants (each round evaluates 3 targets + +1 pt per Pavilion).
+ * Scoring wheel, standard side of the scoring board: every color is worth 1 point per hexagon,
+ * patterns 1, 1, 2, 2, 3 and 3. Read from the setup picture in the 2025 rulebook.
  */
 export const QG_ROUND_WHEEL: Record<number, readonly QgWheelTarget[]> = {
   1: [
-    { kind: 'color', color: 'green', pointsPerHex: 2 },
+    { kind: 'color', color: 'green', pointsPerHex: 1 },
     { kind: 'pattern', pattern: 'tree', pointsPerHex: 1 },
-    { kind: 'color', color: 'blue', pointsPerHex: 2 },
+    { kind: 'color', color: 'blue', pointsPerHex: 1 },
   ],
   2: [
-    { kind: 'pattern', pattern: 'bird', pointsPerHex: 2 },
-    { kind: 'color', color: 'purple', pointsPerHex: 2 },
-    { kind: 'pattern', pattern: 'butterfly', pointsPerHex: 3 },
+    { kind: 'pattern', pattern: 'bird', pointsPerHex: 1 },
+    { kind: 'color', color: 'purple', pointsPerHex: 1 },
+    { kind: 'pattern', pattern: 'butterfly', pointsPerHex: 2 },
   ],
   3: [
-    { kind: 'color', color: 'red', pointsPerHex: 2 },
-    { kind: 'pattern', pattern: 'flower', pointsPerHex: 4 },
-    { kind: 'color', color: 'yellow', pointsPerHex: 2 },
+    { kind: 'color', color: 'lavender', pointsPerHex: 1 },
+    { kind: 'pattern', pattern: 'flower', pointsPerHex: 2 },
+    { kind: 'color', color: 'yellow', pointsPerHex: 1 },
   ],
   4: [
-    { kind: 'pattern', pattern: 'star', pointsPerHex: 5 },
-    { kind: 'color', color: 'lime', pointsPerHex: 2 },
-    { kind: 'pattern', pattern: 'mosaic', pointsPerHex: 6 },
+    { kind: 'pattern', pattern: 'star', pointsPerHex: 3 },
+    { kind: 'color', color: 'lime', pointsPerHex: 1 },
+    { kind: 'pattern', pattern: 'mosaic', pointsPerHex: 3 },
   ],
 };
 
@@ -106,24 +106,31 @@ export function getHexNeighbors(q: number, r: number): Array<{ q: number; r: num
 }
 
 /**
- * Exact non-overlapping 7-hex flower (Gosper / heptiamond) centers!
- * - Center (-1): (0, 0) -> Fountain (+2 Jokers) + 6 surrounding spaces
- * - Dock 0 (pre-installed Starter Garden): (2, 1) -> Statue (+2 Jokers) + 6 surrounding spaces
- * - Docks 1..5 (5 unlockable Expansion Docks): exact 60° rotations of (2, 1), all pairwise distance >= 3 -> ZERO overlaps!
+ * The 6 areas around the fountain board that can each hold one 7-hexagon garden expansion,
+ * clockwise from the right.
  */
 export const QG_FLOWER_CENTERS: Record<number, readonly [number, number]> = {
-  [-1]: [0, 0],
-  0: [2, 1],
-  1: [-1, 3],
-  2: [-3, 2],
-  3: [-2, -1],
-  4: [1, -3],
-  5: [3, -2],
+  1: [3, 0],
+  2: [0, 3],
+  3: [-3, 3],
+  4: [-3, 0],
+  5: [0, -3],
+  6: [3, -3],
 };
 
-export const QG_UNLOCKABLE_DOCKS: readonly number[] = [1, 2, 3, 4, 5] as const;
+export const QG_UNLOCKABLE_DOCKS: readonly number[] = [1, 2, 3, 4, 5, 6] as const;
 
-/** Build the 7 axial coordinates (center + 6 petals) of flower `dockIndex`. */
+/** Benches and statues on the 6 points of the fountain board, clockwise from the top. */
+export const QG_FOUNTAIN_BOARD_POINTS: ReadonlyArray<readonly [number, number, QgFeature]> = [
+  [1, -2, 'bench'],
+  [2, -1, 'statue'],
+  [1, 1, 'bench'],
+  [-1, 2, 'statue'],
+  [-2, 1, 'bench'],
+  [-1, -1, 'statue'],
+];
+
+/** Build the 7 axial coordinates (center + 6 petals) of the expansion on dock `dockIndex`. */
 export function getFlowerCoords(dockIndex: number): Array<{ q: number; r: number; isCenter: boolean; petalIndex: number }> {
   const [cq, cr] = QG_FLOWER_CENTERS[dockIndex];
   const coords = [{ q: cq, r: cr, isCenter: true, petalIndex: -1 }];
@@ -133,34 +140,16 @@ export function getFlowerCoords(dockIndex: number): Array<{ q: number; r: number
   return coords;
 }
 
-/** Create a player's starting 14-hex garden (Center Fountain flower + Dock 0 Statue flower = 12 playable hexes + 2 features). */
+/** The fountain board: a fountain, the 6 spaces around it, and 3 benches and 3 statues at its points. */
 export function createStarterGardenCells(): Record<string, QgGardenCell> {
   const cells: Record<string, QgGardenCell> = {};
-
-  for (const { q, r, isCenter } of getFlowerCoords(-1)) {
+  const add = (q: number, r: number, feature?: QgFeature) => {
     const key = hexKey(q, r);
-    cells[key] = {
-      key,
-      q,
-      r,
-      dockIndex: -1,
-      ...(isCenter ? { feature: 'fountain' as QgFeature, featureScored: false } : {}),
-      tile: null,
-    };
-  }
-
-  for (const { q, r, isCenter } of getFlowerCoords(0)) {
-    const key = hexKey(q, r);
-    cells[key] = {
-      key,
-      q,
-      r,
-      dockIndex: 0,
-      ...(isCenter ? { feature: 'statue' as QgFeature, featureScored: false } : {}),
-      tile: null,
-    };
-  }
-
+    cells[key] = { key, q, r, dockIndex: 0, ...(feature ? { feature, featureScored: false } : {}), tile: null };
+  };
+  add(0, 0, 'fountain');
+  for (const [dq, dr] of HEX_DIRS) add(dq, dr);
+  for (const [q, r, feature] of QG_FOUNTAIN_BOARD_POINTS) add(q, r, feature);
   return cells;
 }
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { chooseQgAIAction, getQgCoachAdvice } from '../ai';
 import {
+  createStarterGardenCells,
   getFlowerCoords,
+  getHexNeighbors,
   hexKey,
   QG_STARTING_JOKERS,
   QG_STARTING_SCORE,
@@ -19,8 +21,10 @@ import {
   computeQgFinalBreakdown,
   computeQgRoundScore,
   countTotalQgBagTiles,
+  findAcquireSources,
   findBestPayment,
   getLegalQgActions,
+  getValidExpansionPetals,
   previewAcquire,
 } from '../rules';
 import { isValidQgState } from '../storage';
@@ -39,15 +43,26 @@ function makeOptions(overrides: Partial<QgNewGameOptions> = {}): QgNewGameOption
 }
 
 describe("Azul: Queen's Garden (2021) Engine", () => {
-  it('initializes 108 tiles, 36 expansions across 4 round stacks + supply, 15 pts, 3 Jokers, and 49 non-overlapping Gosper hexes', () => {
-    // Verify all 7 flowers (-1, 0, 1..5) cover 49 unique hexes with ZERO overlaps!
-    const allKeys = new Set<string>();
-    for (const dock of [-1, 0, ...QG_UNLOCKABLE_DOCKS]) {
+  it('initializes 108 tiles, 36 expansions across 4 round stacks + supply, 15 pts, 3 Jokers, and room for 6 non-overlapping expansions', () => {
+    // The fountain board: 1 fountain, 6 free spaces, 3 benches and 3 statues
+    const board = Object.values(createStarterGardenCells());
+    expect(board.map((c) => c.feature ?? 'free').sort()).toEqual([
+      'bench', 'bench', 'bench', 'fountain',
+      'free', 'free', 'free', 'free', 'free', 'free',
+      'statue', 'statue', 'statue',
+    ]);
+    // Together with the 6 expansion areas: 13 + 6 x 7 hexagons, none of them shared
+    const allKeys = new Set<string>(board.map((c) => c.key));
+    for (const dock of QG_UNLOCKABLE_DOCKS) {
       for (const c of getFlowerCoords(dock)) {
         allKeys.add(hexKey(c.q, c.r));
       }
     }
-    expect(allKeys.size).toBe(49);
+    expect(allKeys.size).toBe(55);
+    // With every expansion placed, each ornament of the fountain board can be surrounded
+    for (const c of board.filter((b) => b.feature)) {
+      expect(getHexNeighbors(c.q, c.r).every((nb) => allKeys.has(nb.key))).toBe(true);
+    }
 
     for (const playerCount of [2, 3, 4] as const) {
       const state = createQgGame(makeOptions({ playerCount, seed: 100 + playerCount }));
@@ -67,25 +82,25 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
       for (const p of state.players) {
         expect(p.score).toBe(QG_STARTING_SCORE);
         expect(p.jokers).toBe(QG_STARTING_JOKERS);
-        expect(Object.keys(p.cells)).toHaveLength(14); // Center Fountain (7) + Starter Statue (7)
+        expect(Object.keys(p.cells)).toHaveLength(13);
       }
     }
   });
 
   it('acquires distinct color/pattern tiles, slides top stack to display, refills 4 tiles, and flips emptied expansions', () => {
     const base = createQgGame(makeOptions({ mode: 'pass_and_play', seed: 42 }));
-    // Put 2 identical blue trees + 1 blue bird + 1 red tree on stackTopTiles
+    // Put 2 identical blue trees + 1 blue bird + 1 lavender tree on stackTopTiles
     const t1 = { id: 'qg-t1', color: 'blue' as const, pattern: 'tree' as const };
     const t2 = { id: 'qg-t2', color: 'blue' as const, pattern: 'tree' as const };
     const t3 = { id: 'qg-t3', color: 'blue' as const, pattern: 'bird' as const };
-    const t4 = { id: 'qg-t4', color: 'red' as const, pattern: 'tree' as const };
+    const t4 = { id: 'qg-t4', color: 'lavender' as const, pattern: 'tree' as const };
 
     const state: QgGameState = {
       ...base,
       stackTopTiles: [t1, t2, t3, t4],
     };
 
-    // Acquire 'blue': takes only ONE blue tree (deduped!) + 1 blue bird = 2 tiles; leftovers (t2 blue tree + t4 red tree) slide to display!
+    // Acquire 'blue': takes only ONE blue tree (deduped!) + 1 blue bird = 2 tiles; leftovers (t2 blue tree + t4 lavender tree) slide to display!
     const prev = previewAcquire(state, state.players[0], { kind: 'color', color: 'blue' });
     expect(prev.tiles).toHaveLength(2);
     expect(prev.fitsStorage).toBe(true);
@@ -98,27 +113,27 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
     expect(next.stackTopTiles).toHaveLength(4); // refilled 4 fresh tiles!
     expect(countTotalQgBagTiles(next)).toBe(QG_TOTAL_TILES);
 
-    // Now acquire 'tree': takes BOTH distinct trees from cluster 0 (blue tree + red tree) -> cluster 0 flips face-up!
+    // Now acquire 'tree': takes BOTH distinct trees from cluster 0 (blue tree + lavender tree) -> cluster 0 flips face-up!
     const afterTree = applyQgAction(next, { kind: 'acquire_pattern', pattern: 'tree' });
     expect(afterTree.displayClusters[0].tiles).toHaveLength(0);
     expect(afterTree.displayClusters[0].flipped).toBe(true);
     expect(countTotalQgBagTiles(afterTree)).toBe(QG_TOTAL_TILES);
   });
 
-  it('enforces dual-attribute hex adjacency, cost/Joker payments, and Fountain encirclement +2 Joker bonus', () => {
+  it('enforces dual-attribute hex adjacency, cost/Joker payments, and the Joker for surrounding the Fountain', () => {
     const base = createQgGame(makeOptions({ mode: 'pass_and_play', seed: 77 }));
     // Place blue tree at (1,0), then test neighbors at (1,-1):
     // - blue tree (identical) -> ILLEGAL
-    // - red bird (no match) -> ILLEGAL
+    // - lavender bird (no match) -> ILLEGAL
     // - blue bird (same color, diff pattern) -> LEGAL
-    // - red tree (diff color, same pattern) -> LEGAL
+    // - lavender tree (diff color, same pattern) -> LEGAL
     const p0: QgPlayer = {
       ...base.players[0],
       jokers: 1,
       storageTiles: [
         { id: 's1', color: 'blue', pattern: 'bird' }, // cost 2 -> pays with s2 (same color) or 1 joker!
         { id: 's2', color: 'blue', pattern: 'tree' },
-        { id: 's3', color: 'red', pattern: 'flower' }, // cost 4 -> needs 3 others; only 1 joker -> unaffordable!
+        { id: 's3', color: 'lavender', pattern: 'flower' }, // cost 4 -> needs 3 others; only 1 joker -> unaffordable!
       ],
       cells: {
         ...base.players[0].cells,
@@ -127,17 +142,17 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
     };
 
     expect(canPlaceHexAt(p0, '1,-1', 'blue', 'tree')).toBe(false); // identical!
-    expect(canPlaceHexAt(p0, '1,-1', 'red', 'bird')).toBe(false);  // neither color nor pattern matches!
+    expect(canPlaceHexAt(p0, '1,-1', 'lavender', 'bird')).toBe(false);  // neither color nor pattern matches!
     expect(canPlaceHexAt(p0, '1,-1', 'blue', 'bird')).toBe(true);  // matches color!
-    expect(canPlaceHexAt(p0, '1,-1', 'red', 'tree')).toBe(true);   // matches pattern!
+    expect(canPlaceHexAt(p0, '1,-1', 'lavender', 'tree')).toBe(true);   // matches pattern!
 
     // Payment solver: blue bird (cost 2) uses s2 (blue tree) with 0 Jokers!
     const payBird = findBestPayment(p0, 'blue', 'bird', { kind: 'tile', index: 0 });
     expect(payBird).toEqual({ tileIndices: [1], expansionIndices: [], jokersUsed: 0 });
-    // red flower (cost 4) cannot be paid with only 1 Joker and no matching red/flower tiles
-    expect(findBestPayment(p0, 'red', 'flower', { kind: 'tile', index: 2 })).toBeNull();
+    // lavender flower (cost 4) cannot be paid with only 1 Joker and no matching lavender/flower tiles
+    expect(findBestPayment(p0, 'lavender', 'flower', { kind: 'tile', index: 2 })).toBeNull();
 
-    // Encirclement test: 5 of 6 hexes around Fountain (0,0) filled with distinct blue patterns; 6th blue mosaic completes ring -> +2 Jokers!
+    // Encirclement test: 5 of 6 hexes around Fountain (0,0) filled with distinct blue patterns; 6th blue mosaic completes ring -> +1 Joker!
     const ringCells = { ...base.players[0].cells };
     const ringCoords: Array<[string, 'mosaic' | 'bird' | 'butterfly' | 'flower' | 'star']> = [
       ['1,0', 'mosaic'],
@@ -167,7 +182,7 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
 
     const afterRing = applyQgAction(encState, { kind: 'place_tile', tileIndex: 0, targetKey: '0,1' });
     expect(afterRing.players[0].cells['0,0'].featureScored).toBe(true);
-    expect(afterRing.players[0].jokers).toBe(3); // 1 + 2 Fountain bonus!
+    expect(afterRing.players[0].jokers).toBe(2); // 1 + 1 for the Fountain
     expect(countTotalQgBagTiles(afterRing)).toBe(QG_TOTAL_TILES);
   });
 
@@ -175,11 +190,10 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
     const base = createQgGame(makeOptions({ seed: 99 }));
     // Build a 6-hex ring of ALL 6 distinct patterns in BLUE around (0,0) ->
     // - 1 connected BLUE color group of size 6: sum(1+2+3+4+5+6) = 21 pts + 6 bonus = 27!
-    // - Plus a connected group of 3 BUTTERFLIES (3×3 = 9 pts) extending from (0,-1) to (1,-2) & (2,-2) if present,
-    //   let's keep it clean on the starter garden: 6 blue hexes around Fountain + 2 more butterflies adjacent on Dock 0!
+    // - Plus 3 connected butterflies (3 x 3 = 9 pts) that run on into expansion area 1
     const cells = { ...base.players[0].cells };
     const sixBlues: Array<[string, 'tree' | 'bird' | 'butterfly' | 'flower' | 'star' | 'mosaic']> = [
-      ['1,0', 'butterfly'], // value 3, adjacent to Dock 0's (1,1) & (2,0)!
+      ['1,0', 'butterfly'], // value 3, next to (2,0) in area 1
       ['1,-1', 'tree'],     // 1
       ['0,-1', 'bird'],     // 2
       ['-1,0', 'flower'],   // 4
@@ -189,22 +203,24 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
     sixBlues.forEach(([k, pat], i) => {
       cells[k] = { ...cells[k], tile: { id: `b${i}`, color: 'blue', pattern: pat } };
     });
-    // Add 2 more butterflies adjacent to '1,0' on Dock 0: '1,1' (red butterfly) & '2,0' (yellow butterfly) -> 3-butterfly group (9 pts)!
-    cells['1,1'] = { ...cells['1,1'], tile: { id: 'bf1', color: 'red', pattern: 'butterfly' } };
-    cells['2,0'] = { ...cells['2,0'], tile: { id: 'bf2', color: 'yellow', pattern: 'butterfly' } };
+    const area1 = (key: string, q: number, r: number, color: 'lavender' | 'yellow') => {
+      cells[key] = { key, q, r, dockIndex: 1, tile: { id: `bf-${key}`, color, pattern: 'butterfly' } };
+    };
+    area1('2,0', 2, 0, 'lavender');
+    area1('3,-1', 3, -1, 'yellow');
 
     const p: QgPlayer = {
       ...base.players[0],
       score: 20,
       jokers: 2, // +2
-      storageTiles: [{ id: 'left1', color: 'red', pattern: 'flower' }], // -4
+      storageTiles: [{ id: 'left1', color: 'lavender', pattern: 'flower' }], // -4
       storageExpansions: [],
       cells,
     };
 
-    // Round 1 wheel: green (+2), tree (+1), blue (+2) -> 6 blue hexes × 2 + 1 tree × 1 = 13 pts!
+    // Round 1 wheel: green, tree and blue, 1 point each -> 6 blue hexes + 1 tree
     const r1 = computeQgRoundScore(p, 1);
-    expect(r1.wheelPoints).toBe(13);
+    expect(r1.wheelPoints).toBe(7);
     expect(r1.pavilionPoints).toBe(0);
 
     const breakdown = computeQgFinalBreakdown(p);
@@ -286,7 +302,7 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
     // (1,-1) touches (1,0) and (0,-1)
     const mixed = garden([
       ['1,0', 'blue', 'tree'],
-      ['0,-1', 'red', 'star'],
+      ['0,-1', 'lavender', 'star'],
     ]);
     expect(canPlaceHexAt(mixed, '1,-1', 'blue', 'bird')).toBe(true); // matches the blue tree only
     expect(canPlaceHexAt(mixed, '1,-1', 'green', 'flower')).toBe(false); // matches neither
@@ -308,13 +324,103 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
     expect(canPlaceHexAt(twoGroups, '1,-1', 'blue', 'bird')).toBe(false);
   });
 
+  it('lets the player pick which of two identical hexagons to take', () => {
+    const base = createQgGame(makeOptions({ mode: 'pass_and_play', seed: 8 }));
+    const [e1, e2] = base.supplyExpansions;
+    const tree = (id: string): QgHexTile => ({ id, color: 'blue', pattern: 'tree' });
+    const state: QgGameState = {
+      ...base,
+      supplyExpansions: base.supplyExpansions.slice(2),
+      stackTopTiles: [],
+      displayClusters: [
+        { id: 'c1', expansion: e1, tiles: [tree('a'), { id: 'x', color: 'yellow', pattern: 'star' }], flipped: false },
+        { id: 'c2', expansion: e2, tiles: [tree('b')], flipped: false },
+      ],
+    };
+    const sources = findAcquireSources(state, { kind: 'color', color: 'blue' }).get('blue:tree');
+    expect(sources?.map((s) => s.sourceId)).toEqual(['c1', 'c2']);
+
+    const byDefault = applyQgAction(state, { kind: 'acquire_color', color: 'blue' });
+    expect(byDefault.players[0].storageTiles.map((t) => t.id)).toEqual(['a']);
+    const chosen = applyQgAction(state, { kind: 'acquire_color', color: 'blue', take: { 'blue:tree': 'c2' } });
+    expect(chosen.players[0].storageTiles.map((t) => t.id)).toEqual(['b']);
+    expect(chosen.displayClusters.map((c) => c.flipped)).toEqual([false, true]);
+  });
+
+  it('mixes tiles and expansions when only that fits in storage', () => {
+    const base = createQgGame(makeOptions({ mode: 'pass_and_play', seed: 8 }));
+    const [e1, e2, e3, e4, e5] = base.supplyExpansions;
+    const blue = (id: string, pattern: QgHexTile['pattern']): QgHexTile => ({ id, color: 'blue', pattern });
+    const state: QgGameState = {
+      ...base,
+      stackTopTiles: [],
+      displayClusters: [
+        { id: 'c1', expansion: { ...e1, color: 'blue', pattern: 'tree' }, tiles: [], flipped: true },
+        { id: 'c2', expansion: { ...e2, color: 'blue', pattern: 'star' }, tiles: [], flipped: true },
+        { id: 'c3', expansion: e3, tiles: [blue('t', 'tree')], flipped: false },
+        { id: 'c4', expansion: e4, tiles: [blue('s', 'star')], flipped: false },
+      ],
+    };
+    // Room for one tile and one expansion
+    const player: QgPlayer = {
+      ...base.players[0],
+      jokers: 0,
+      storageTiles: base.bag.slice(0, 11),
+      storageExpansions: [e5],
+    };
+    const preview = previewAcquire(state, player, { kind: 'color', color: 'blue' });
+    expect(preview.fitsStorage).toBe(true);
+    expect([preview.tiles.length, preview.expansions.length]).toEqual([1, 1]);
+  });
+
+  it('lets the player turn an expansion, but only so that its hexagon fits', () => {
+    const base = createQgGame(makeOptions({ mode: 'pass_and_play', seed: 9 }));
+    const [exp, ...supply] = base.supplyExpansions;
+    const cells = { ...base.players[0].cells };
+    cells['1,0'] = { ...cells['1,0'], tile: { id: 'p', color: 'blue', pattern: 'star' } };
+    const player: QgPlayer = {
+      ...base.players[0],
+      cells,
+      storageExpansions: [{ ...exp, color: 'yellow', pattern: 'tree' }],
+    };
+    const state: QgGameState = { ...base, supplyExpansions: supply, players: [player, base.players[1]] };
+
+    // Only the petal at (2,0) touches the blue star, and yellow tree doesn't match it
+    const petals = getValidExpansionPetals(player, 1, 'yellow', 'tree');
+    const touching = getFlowerCoords(1).find((c) => c.q === 2 && c.r === 0)!.petalIndex;
+    expect(petals).toHaveLength(5);
+    expect(petals).not.toContain(touching);
+
+    const place = (petalIndex: number) =>
+      applyQgAction(state, { kind: 'place_expansion', expansionIndex: 0, dockIndex: 1, petalIndex });
+    expect(place(touching)).toBe(state);
+    for (const petalIndex of petals) {
+      const spot = getFlowerCoords(1).find((c) => c.petalIndex === petalIndex && !c.isCenter)!;
+      expect(place(petalIndex).players[0].cells[hexKey(spot.q, spot.r)].tile?.pattern).toBe('tree');
+    }
+  });
+
+  it('turns the whole stack face up when no tiles are left to cover it', () => {
+    const base = createQgGame(makeOptions({ mode: 'pass_and_play', seed: 10 }));
+    const state: QgGameState = {
+      ...base,
+      bag: [],
+      tower: [],
+      stackTopTiles: [{ id: 'only', color: 'blue', pattern: 'tree' }],
+    };
+    const next = applyQgAction(state, { kind: 'acquire_color', color: 'blue' });
+    expect(next.roundStack).toEqual([]);
+    expect(next.displayClusters).toHaveLength(base.roundStack.length);
+    expect(next.displayClusters.every((c) => c.flipped)).toBe(true);
+  });
+
   it('lets a passing player discard stored hexagons for their value', () => {
     const base = createQgGame(makeOptions({ mode: 'pass_and_play', seed: 6 }));
     const [a, b, c, ...bag] = base.bag;
     const [exp, ...supply] = base.supplyExpansions;
     const stored = [
       { ...a, color: 'blue' as const, pattern: 'tree' as const },
-      { ...b, color: 'red' as const, pattern: 'star' as const },
+      { ...b, color: 'lavender' as const, pattern: 'star' as const },
       { ...c, color: 'lime' as const, pattern: 'bird' as const },
     ];
     const state: QgGameState = {
