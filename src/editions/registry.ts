@@ -6,9 +6,9 @@
  * when new sequels are added.
  */
 
-export type EditionId = 'classic' | 'summer_pavilion' | 'sintra' | 'queens_garden' | 'duel';
+export type EditionId = 'classic' | 'sintra' | 'summer_pavilion' | 'queens_garden' | 'duel';
 
-export type PlayableEditionId = 'classic' | 'summer_pavilion';
+export type PlayableEditionId = 'classic' | 'sintra' | 'summer_pavilion';
 
 export type EditionStatus = 'available' | 'coming_soon';
 
@@ -49,6 +49,23 @@ export const EDITIONS: readonly EditionMeta[] = [
     highlightsPt: ['4 Paredes', '3 Expansões', 'Diário & Online'],
   },
   {
+    id: 'sintra',
+    status: 'available',
+    year: 2018,
+    icon: '🪟',
+    titleEn: 'Azul: Stained Glass of Sintra',
+    titlePt: 'Azul: Vitrais de Sintra',
+    shortTitleEn: 'Sintra',
+    shortTitlePt: 'Sintra',
+    taglineEn: 'Guide your Glazier across 8 double-sided pattern strips and score cascading stained-glass windows.',
+    taglinePt: 'Guie seu Vidraceiro por 8 faixas dupla-face e pontue janelas de vitrais em cascata.',
+    playerRangeEn: '2–4 players',
+    playerRangePt: '2–4 jogadores',
+    accentHex: '#0891b2',
+    highlightsEn: ['Glazier Pawn', 'Double-Sided Strips', 'Side A & Side B'],
+    highlightsPt: ['Peão Vidraceiro', 'Faixas Dupla-Face', 'Lado A & Lado B'],
+  },
+  {
     id: 'summer_pavilion',
     status: 'available',
     year: 2019,
@@ -56,7 +73,7 @@ export const EDITIONS: readonly EditionMeta[] = [
     titleEn: 'Azul: Summer Pavilion',
     titlePt: 'Azul: Pavilhão de Verão',
     shortTitleEn: 'Summer Pavilion',
-    shortTitlePt: 'Pavilhão de Verão',
+    shortTitlePt: 'Pavilhão',
     taglineEn: 'Six rounds of rotating wild colors, diamond tiles, 7 six-pointed stars, and bonus chains.',
     taglinePt: 'Seis rodadas com cor curinga rotativa, losangos, 7 estrelas de 6 pontas e cadeias de bônus.',
     playerRangeEn: '2–4 players',
@@ -64,23 +81,6 @@ export const EDITIONS: readonly EditionMeta[] = [
     accentHex: '#9333ea',
     highlightsEn: ['6 Wild Rounds', 'Colored & Monochrome', 'Pillar · Statue · Window'],
     highlightsPt: ['6 Rodadas Curinga', 'Colorido & Monocromático', 'Pilar · Estátua · Janela'],
-  },
-  {
-    id: 'sintra',
-    status: 'coming_soon',
-    year: 2018,
-    icon: '🪟',
-    titleEn: 'Stained Glass of Sintra',
-    titlePt: 'Vitrais de Sintra',
-    shortTitleEn: 'Sintra',
-    shortTitlePt: 'Sintra',
-    taglineEn: 'Move your glazier across double-sided window panes to install stained glass.',
-    taglinePt: 'Mova o vidraceiro por painéis dupla-face para montar vitrais coloridos.',
-    playerRangeEn: '2–4 players',
-    playerRangePt: '2–4 jogadores',
-    accentHex: '#0891b2',
-    highlightsEn: ['Double-Sided Panes', 'Glazier Pawn'],
-    highlightsPt: ['Painéis Dupla-Face', 'Peão Vidraceiro'],
   },
   {
     id: 'queens_garden',
@@ -126,7 +126,7 @@ export function getEditionMeta(id: EditionId): EditionMeta {
 }
 
 export function isPlayableEdition(id: string): id is PlayableEditionId {
-  return id === 'classic' || id === 'summer_pavilion';
+  return id === 'classic' || id === 'sintra' || id === 'summer_pavilion';
 }
 
 const EDITION_STORAGE_KEY = 'azul-palace-edition-v1';

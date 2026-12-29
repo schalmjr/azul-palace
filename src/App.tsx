@@ -102,6 +102,16 @@ import type { SpGameState, SpNewGameOptions } from './games/summerPavilion/types
 import { SummerPavilionApp } from './games/summerPavilion/components/SummerPavilionApp';
 import { SpSetupModal } from './games/summerPavilion/components/SpSetupModal';
 import { SpRulesModal } from './games/summerPavilion/components/SpRulesModal';
+import { createSintraGame } from './games/sintra/reducer';
+import {
+  loadActiveSintraGame,
+  persistActiveSintraGame,
+  type SintraSavedBundle,
+} from './games/sintra/storage';
+import type { SintraGameState, SintraNewGameOptions } from './games/sintra/types';
+import { SintraApp } from './games/sintra/components/SintraApp';
+import { SintraSetupModal } from './games/sintra/components/SintraSetupModal';
+import { SintraRulesModal } from './games/sintra/components/SintraRulesModal';
 
 export const App: React.FC = () => {
   const locale = useLocale();
@@ -123,7 +133,7 @@ export const App: React.FC = () => {
     () => normalizeRoomCode(new URLSearchParams(window.location.search).get('friends') ?? '') ?? ''
   );
 
-  // Edition selection (Classic | Summer Pavilion — extensible for future sequels)
+  // Edition selection (Classic | Sintra | Summer Pavilion — extensible for future sequels)
   const [selectedEdition, setSelectedEdition] = useState<PlayableEditionId>(() => loadSelectedEdition());
   const handleSelectEdition = (id: PlayableEditionId) => {
     setSelectedEdition(id);
@@ -139,6 +149,11 @@ export const App: React.FC = () => {
   const [spSetupOpen, setSpSetupOpen] = useState(false);
   const [spRulesOpen, setSpRulesOpen] = useState(false);
 
+  // Local active match & undo history (Stained Glass of Sintra)
+  const [sintraBundle, setSintraBundle] = useState<SintraSavedBundle | null>(() => loadActiveSintraGame());
+  const [sintraSetupOpen, setSintraSetupOpen] = useState(false);
+  const [sintraRulesOpen, setSintraRulesOpen] = useState(false);
+
   const handleStartSpGame = (options: SpNewGameOptions) => {
     const nextState = createSummerPavilionGame(options);
     persistActiveSpGame(nextState, []);
@@ -153,10 +168,24 @@ export const App: React.FC = () => {
     setSpBundle({ version: 1, savedAt: Date.now(), state: nextState, history: nextHistory });
   };
 
+  const handleStartSintraGame = (options: SintraNewGameOptions) => {
+    const nextState = createSintraGame(options);
+    persistActiveSintraGame(nextState, []);
+    setSintraBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
+    setSelectedEdition('sintra');
+    saveSelectedEdition('sintra');
+    setScreen('sintra');
+  };
+
+  const handleUpdateSintraGame = (nextState: SintraGameState, nextHistory: SintraGameState[]) => {
+    persistActiveSintraGame(nextState, nextHistory);
+    setSintraBundle({ version: 1, savedAt: Date.now(), state: nextState, history: nextHistory });
+  };
+
   // After reloading into a new version, go back to the game that was open
   const [resume] = useState(readResume);
   useEffect(clearResume, []);
-  const [screen, setScreen] = useState<'home' | 'game' | 'summer_pavilion'>(() =>
+  const [screen, setScreen] = useState<'home' | 'game' | 'sintra' | 'summer_pavilion'>(() =>
     resume === 'local' && localBundle ? 'game' : 'home'
   );
 
@@ -800,7 +829,10 @@ export const App: React.FC = () => {
 
   // A new version replaces the page right away on the home screen, and on request during a game
   const updateReady = useUpdateReady();
-  const isAnyGameActive = isGameScreen || (screen === 'summer_pavilion' && Boolean(spBundle));
+  const isAnyGameActive =
+    isGameScreen ||
+    (screen === 'summer_pavilion' && Boolean(spBundle)) ||
+    (screen === 'sintra' && Boolean(sintraBundle));
   // Checked after every render on purpose: closing a dialog must also let the update through
   useEffect(() => {
     if (updateReady && !isAnyGameActive && !document.querySelector('dialog[open]')) reloadForUpdate(null);
@@ -909,11 +941,21 @@ export const App: React.FC = () => {
           onBackHome={() => setScreen('home')}
           onOpenSettings={() => setSettingsOpen(true)}
         />
+      ) : screen === 'sintra' && sintraBundle ? (
+        <SintraApp
+          state={sintraBundle.state}
+          history={sintraBundle.history}
+          onUpdateState={handleUpdateSintraGame}
+          onStartNewGame={handleStartSintraGame}
+          onBackHome={() => setScreen('home')}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
       ) : screen === 'home' || !state || !shown ? (
         <HomePage
           selectedEdition={selectedEdition}
           onSelectEdition={handleSelectEdition}
           activeGame={localBundle?.state ?? null}
+          activeSintraGame={sintraBundle?.state ?? null}
           activeSpGame={spBundle?.state ?? null}
           user={user}
           myRooms={myRooms}
@@ -922,14 +964,17 @@ export const App: React.FC = () => {
             setActiveRoom(null);
             setScreen('game');
           }}
+          onContinueSintra={() => setScreen('sintra')}
           onContinueSp={() => setScreen('summer_pavilion')}
           onStartTutorial={handleStartTutorial}
           onStartDaily={handleStartDaily}
           onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onOpenSetup={() => setSetupOpen(true)}
+          onOpenSintraSetup={() => setSintraSetupOpen(true)}
           onOpenSpSetup={() => setSpSetupOpen(true)}
           onOpenOnline={() => setOnlineOpen(true)}
           onOpenRules={() => setRulesOpen(true)}
+          onOpenSintraRules={() => setSintraRulesOpen(true)}
           onOpenSpRules={() => setSpRulesOpen(true)}
           onOpenSaves={() => setSavesOpen(true)}
           onOpenRecords={() => setRecordsOpen(true)}
@@ -1496,6 +1541,15 @@ export const App: React.FC = () => {
       <SpRulesModal
         open={spRulesOpen}
         onClose={() => setSpRulesOpen(false)}
+      />
+      <SintraSetupModal
+        open={sintraSetupOpen}
+        onClose={() => setSintraSetupOpen(false)}
+        onStart={handleStartSintraGame}
+      />
+      <SintraRulesModal
+        open={sintraRulesOpen}
+        onClose={() => setSintraRulesOpen(false)}
       />
 
       {/* Floating Toast Notification */}

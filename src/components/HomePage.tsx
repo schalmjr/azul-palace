@@ -13,24 +13,31 @@ import { toggleLocale, useLocale } from '../i18n';
 import type { SpGameState } from '../games/summerPavilion/types';
 import { SP_TILE_COLORS } from '../games/summerPavilion/board';
 import { SpDiamondTile } from '../games/summerPavilion/components/SpDiamondTile';
+import type { SintraGameState } from '../games/sintra/types';
+import { SINTRA_COLORS } from '../games/sintra/strips';
+import { SintraPaneTile } from '../games/sintra/components/SintraPaneTile';
 import { AzulejoTile } from './AzulejoTile';
 
 interface HomePageProps {
   selectedEdition: PlayableEditionId;
   onSelectEdition: (id: PlayableEditionId) => void;
   activeGame: GameState | null;
+  activeSintraGame: SintraGameState | null;
   activeSpGame: SpGameState | null;
   user: User | null;
   myRooms: OnlineRoom[];
   onContinue: () => void;
+  onContinueSintra: () => void;
   onContinueSp: () => void;
   onStartTutorial: () => void;
   onStartDaily: () => void;
   onOpenLeaderboard: () => void;
   onOpenSetup: () => void;
+  onOpenSintraSetup: () => void;
   onOpenSpSetup: () => void;
   onOpenOnline: () => void;
   onOpenRules: () => void;
+  onOpenSintraRules: () => void;
   onOpenSpRules: () => void;
   onOpenSaves: () => void;
   onOpenRecords: () => void;
@@ -41,18 +48,22 @@ export const HomePage: React.FC<HomePageProps> = ({
   selectedEdition,
   onSelectEdition,
   activeGame,
+  activeSintraGame,
   activeSpGame,
   user,
   myRooms,
   onContinue,
+  onContinueSintra,
   onContinueSp,
   onStartTutorial,
   onStartDaily,
   onOpenLeaderboard,
   onOpenSetup,
+  onOpenSintraSetup,
   onOpenSpSetup,
   onOpenOnline,
   onOpenRules,
+  onOpenSintraRules,
   onOpenSpRules,
   onOpenSaves,
   onOpenRecords,
@@ -65,6 +76,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   const myTurnRooms = user ? myRooms.filter((r) => isRoomMyTurn(r, user.uid)).length : 0;
 
   const isClassic = selectedEdition === 'classic';
+  const isSintra = selectedEdition === 'sintra';
+  const hasActiveSintra = Boolean(activeSintraGame && activeSintraGame.phase !== 'game_over');
   const hasActiveSp = Boolean(activeSpGame && activeSpGame.phase !== 'game_over');
 
   return (
@@ -109,6 +122,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <AzulejoTile color="teal" size="xs" />
                 <AzulejoTile color="black" size="xs" />
               </div>
+            ) : isSintra ? (
+              <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
+                {SINTRA_COLORS.map((color) => (
+                  <SintraPaneTile key={color} color={color} size="xs" />
+                ))}
+              </div>
             ) : (
               <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
                 {SP_TILE_COLORS.map((color, idx) => (
@@ -118,26 +137,38 @@ export const HomePage: React.FC<HomePageProps> = ({
             )}
           </div>
           <div>
-            <h1 className="text-4xl sm:text-5xl font-display font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-              {isClassic ? 'Azul Palace' : pt ? 'Pavilhão de Verão' : 'Summer Pavilion'}
+            <h1 className="text-3xl sm:text-5xl font-display font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+              {isClassic
+                ? 'Azul Palace'
+                : isSintra
+                  ? pt
+                    ? 'Vitrais de Sintra'
+                    : 'Stained Glass of Sintra'
+                  : pt
+                    ? 'Pavilhão de Verão'
+                    : 'Summer Pavilion'}
             </h1>
             <p className="text-sm sm:text-base mt-1.5 max-w-md mx-auto" style={{ color: 'var(--text-secondary)' }}>
               {isClassic
                 ? pt
                   ? 'Aprenda e jogue o clássico jogo de azulejos portugueses no computador, iPad ou celular.'
                   : 'Learn and play the classic Portuguese tile-drafting board game on computer, iPad, or phone.'
-                : pt
-                  ? 'Seis rodadas de curingas rotativos, losangos brilhantes, 7 estrelas e cadeias de bônus.'
-                  : 'Six rounds of rotating wilds, diamond tiles, 7 six-pointed stars, and bonus tile chains.'}
+                : isSintra
+                  ? pt
+                    ? 'Mova seu Vidraceiro por 8 faixas dupla-face e pontue vitrais em cascata no Palácio de Sintra.'
+                    : 'Guide your Glazier across 8 double-sided strips and score cascading stained-glass windows.'
+                  : pt
+                    ? 'Seis rodadas de curingas rotativos, losangos brilhantes, 7 estrelas e cadeias de bônus.'
+                    : 'Six rounds of rotating wilds, diamond tiles, 7 six-pointed stars, and bonus tile chains.'}
             </p>
           </div>
         </header>
 
-        {/* Edition Switcher Tabs */}
+        {/* Edition Switcher Tabs (Classic | Sintra | Summer Pavilion) */}
         <div
           role="tablist"
           aria-label={pt ? 'Edições de Azul' : 'Azul Editions'}
-          className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl border"
+          className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl border"
           style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
         >
           {PLAYABLE_EDITIONS.map((ed) => {
@@ -145,7 +176,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             const hasSaved =
               ed.id === 'classic'
                 ? Boolean(activeGame && activeGame.phase !== 'game_over')
-                : hasActiveSp;
+                : ed.id === 'sintra'
+                  ? hasActiveSintra
+                  : hasActiveSp;
             return (
               <button
                 key={ed.id}
@@ -154,7 +187,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 id={`edition-tab-${ed.id}`}
                 aria-selected={active}
                 onClick={() => onSelectEdition(ed.id as PlayableEditionId)}
-                className={`relative px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                className={`relative px-2.5 py-2.5 rounded-xl text-left transition-all cursor-pointer flex items-center justify-between gap-1 ${
                   active ? 'shadow-md' : 'opacity-75 hover:opacity-100'
                 }`}
                 style={{
@@ -163,14 +196,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                 }}
               >
                 <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                  <div className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
                     <span className="mr-1" aria-hidden="true">
                       {ed.icon}
                     </span>
                     {pt ? ed.shortTitlePt : ed.shortTitleEn}
                   </div>
                   <div className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>
-                    {ed.year} · {pt ? ed.playerRangePt : ed.playerRangeEn}
+                    {ed.year}
                   </div>
                 </div>
                 {hasSaved && (
@@ -316,6 +349,103 @@ export const HomePage: React.FC<HomePageProps> = ({
               <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
             </button>
           </div>
+        ) : isSintra ? (
+          <div role="tabpanel" aria-labelledby="edition-tab-sintra" className="space-y-2.5">
+            {hasActiveSintra && activeSintraGame && (
+              <button
+                type="button"
+                onClick={onContinueSintra}
+                className="w-full rounded-2xl px-5 py-4 text-left shadow-xl transition-transform active:scale-[0.99] cursor-pointer flex items-center justify-between gap-3"
+                style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+              >
+                <div>
+                  <div className="text-base sm:text-lg font-bold">
+                    {pt ? 'Continuar Vitrais de Sintra' : 'Continue Stained Glass of Sintra'}
+                  </div>
+                  <div className="text-xs opacity-85 mt-0.5">
+                    {pt ? `Rodada ${activeSintraGame.round}/6` : `Round ${activeSintraGame.round}/6`} ·{' '}
+                    {activeSintraGame.boardSide === 'A'
+                      ? pt
+                        ? 'Lado A (Ornamentos)'
+                        : 'Side A (Ornaments)'
+                      : pt
+                        ? 'Lado B (Cores)'
+                        : 'Side B (Colors)'}{' '}
+                    · {activeSintraGame.players.map((p) => p.name).join(' vs. ')}
+                  </div>
+                </div>
+                <span className="text-xl font-bold" aria-hidden="true">→</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenSintraSetup}
+              className="w-full rounded-2xl px-5 py-4 text-left border shadow-md transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
+              style={{
+                background: !hasActiveSintra ? 'var(--accent-primary)' : 'var(--bg-surface)',
+                color: !hasActiveSintra ? 'var(--accent-primary-ink)' : 'var(--text-primary)',
+                borderColor: 'var(--border-strong)',
+              }}
+            >
+              <div>
+                <div className="text-base sm:text-lg font-bold">
+                  {pt ? 'Nova Partida — Vitrais de Sintra' : 'New Stained Glass of Sintra Match'}
+                </div>
+                <div className="text-xs opacity-80 mt-0.5">
+                  {pt
+                    ? '2–4 jogadores · Lado A (Ornamentos) ou Lado B (Cores) · 3 níveis de IA + Mestre'
+                    : '2–4 players · Side A (Ornaments) or Side B (Color Multiplier) · 3 AI levels + Coach'}
+                </div>
+              </div>
+              <span className="text-xl" aria-hidden="true">🪟</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenSintraRules}
+              className="surface-card w-full rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
+            >
+              <div>
+                <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                  📖 {pt ? 'Como Jogar Vitrais de Sintra' : 'How to Play Stained Glass of Sintra'}
+                </strong>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  {pt
+                    ? 'Peão Vidraceiro, faixas dupla-face, cascata de janelas e Trilha de Vidro Quebrado.'
+                    : 'Glazier pawn, double-sided strips, cascading windows, and Broken Glass Track.'}
+                </p>
+              </div>
+              <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
+            </button>
+
+            {/* Coming Soon Sequels Roadmap */}
+            <div
+              className="rounded-2xl p-3.5 border space-y-2"
+              style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                {pt ? 'Próximas Edições da Série Azul' : 'More Azul Editions Coming Next'}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {UPCOMING_EDITIONS.map((ed) => (
+                  <div
+                    key={ed.id}
+                    className="rounded-xl px-2.5 py-2 border opacity-75"
+                    style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="text-xs font-bold flex items-center gap-1" style={{ color: 'var(--text-primary)' }}>
+                      <span aria-hidden="true">{ed.icon}</span>
+                      <span className="truncate">{pt ? ed.shortTitlePt : ed.shortTitleEn}</span>
+                    </div>
+                    <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                      {pt ? 'Em breve' : 'Coming soon'} · {ed.year}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         ) : (
           <div role="tabpanel" aria-labelledby="edition-tab-summer_pavilion" className="space-y-2.5">
             {hasActiveSp && activeSpGame && (
@@ -394,7 +524,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
                 {pt ? 'Próximas Edições da Série Azul' : 'More Azul Editions Coming Next'}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {UPCOMING_EDITIONS.map((ed) => (
                   <div
                     key={ed.id}
@@ -421,7 +551,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           className="flex items-center justify-center flex-wrap gap-2 pt-2"
         >
           {[
-            [pt ? '📖 Regras' : '📖 Rules', isClassic ? onOpenRules : onOpenSpRules],
+            [pt ? '📖 Regras' : '📖 Rules', isClassic ? onOpenRules : isSintra ? onOpenSintraRules : onOpenSpRules],
             [pt ? '💾 Salvos & Nuvem' : '💾 Saves & Sync', onOpenSaves],
             [pt ? '🏆 Recordes' : '🏆 Records', onOpenRecords],
           ].map(([label, fn], idx) => (
