@@ -1,9 +1,21 @@
 @import "tailwindcss";
 @import "./themes.css";
 
+/*
+ * Opened from the iPhone Home Screen, the page runs under the clock and battery.
+ * pt-safe-N is pt-N plus that strip, and is the same as pt-N where there is none.
+ */
+@utility pt-safe-* {
+  padding-top: calc(env(safe-area-inset-top, 0px) + --spacing(--value(number)));
+}
+
 @layer base {
   :root {
     --target-size: 24px;
+    /* Dialogs are centered, so the taller strip is kept free at both ends */
+    --dialog-safe-height: calc(
+      100dvh - 2 * max(env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px)) - 1rem
+    );
   }
 
   @media (pointer: coarse) {

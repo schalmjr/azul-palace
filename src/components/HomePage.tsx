@@ -8,7 +8,7 @@ import {
 import { formatDayKey, getTodayKey } from '../engine/daily';
 import { getDailyStreak, loadRecords } from '../engine/records';
 import { isRoomMyTurn, type OnlineRoom } from '../firebase/rooms';
-import { toggleLocale, useLocale } from '../i18n';
+import { useLocale } from '../i18n';
 import type { SpGameState } from '../games/summerPavilion/types';
 import { SP_TILE_COLORS } from '../games/summerPavilion/board';
 import { SpDiamondTile } from '../games/summerPavilion/components/SpDiamondTile';
@@ -106,26 +106,17 @@ export const HomePage: React.FC<HomePageProps> = ({
   const hasActiveDuel = Boolean(activeDuelGame && activeDuelGame.phase !== 'game_over');
 
   return (
-    <main className="min-h-[100dvh] flex flex-col items-center justify-center px-4 py-8 sm:py-12">
+    <main className="min-h-[100dvh] flex flex-col items-center justify-center px-4 pt-safe-8 pb-8 sm:pt-safe-12 sm:pb-12">
       <div className="w-full max-w-xl space-y-5">
         {/* Top utility row */}
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={toggleLocale}
-            className="text-xs font-bold px-3 py-1.5 rounded-full border cursor-pointer hover:bg-white/10"
-            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-          >
-            🌐 {pt ? 'PT-BR → EN' : 'EN → PT-BR'}
-          </button>
-
+        <div className="flex justify-end">
           <button
             type="button"
             onClick={onOpenSettings}
             className="text-xs font-semibold px-3 py-1.5 rounded-full border cursor-pointer hover:bg-white/10"
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
           >
-            🎨 {pt ? 'Temas & Som' : 'Themes & Audio'}
+            ⚙️ {pt ? 'Configurações' : 'Settings'}
           </button>
         </div>
 

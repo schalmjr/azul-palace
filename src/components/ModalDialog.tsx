@@ -79,7 +79,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
       className={`w-[min(94vw,48rem)] ${maxWidthClass}`}
     >
       <div
-        className="surface-card rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88dvh]"
+        className="surface-card rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[min(88dvh,var(--dialog-safe-height))]"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <div
