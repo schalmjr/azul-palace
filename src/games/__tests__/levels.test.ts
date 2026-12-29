@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { AIDifficulty } from '../../types/game';
 import { chooseDuelAIAction, chooseDuelAISetupDome } from '../duel/ai';
 import { applyDuelAction, applyDuelSetupDome, createDuelGame } from '../duel/reducer';
+import { chooseQgAIAction } from '../queensGarden/ai';
+import { applyQgAction, createQgGame } from '../queensGarden/reducer';
 import { chooseSintraAIMove } from '../sintra/ai';
 import { applySintraMove, createSintraGame } from '../sintra/reducer';
 import { chooseSpAIBonusPick, chooseSpAIDraft, chooseSpAIPlaceOrPass } from '../summerPavilion/ai';
@@ -57,6 +59,12 @@ const playDuel: Match = (levels, seed) => {
   return [s.players[0].score, s.players[1].score];
 };
 
+const playQueensGarden: Match = (levels, seed) => {
+  let s = createQgGame({ ...base, seed });
+  while (s.phase !== 'game_over') s = applyQgAction(s, chooseQgAIAction(s, levels[s.currentPlayerIndex]));
+  return [s.players[0].score, s.players[1].score];
+};
+
 /** Wins of `strong` over `weak`, both seats played on every seed. */
 function countWins(play: Match, strong: AIDifficulty, weak: AIDifficulty, seeds: number): number {
   let wins = 0;
@@ -74,6 +82,7 @@ describe.each([
   ['Summer Pavilion', playSummerPavilion],
   ['Sintra', playSintra],
   ['Duel', playDuel],
+  ["Queen's Garden", playQueensGarden],
 ] as const)('%s difficulty levels', (_name, play) => {
   it('Master beats Artisan', () => {
     expect(countWins(play, 'master', 'artisan', 6)).toBeGreaterThanOrEqual(9);
