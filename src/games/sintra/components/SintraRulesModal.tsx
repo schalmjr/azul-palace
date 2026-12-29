@@ -1,11 +1,27 @@
 import React from 'react';
 import { ModalDialog } from '../../../components/ModalDialog';
 import { useLocale } from '../../../i18n';
+import {
+  SintraBrokenFigure,
+  SintraCascadeFigure,
+  SintraDraftFigure,
+  SintraGlazierFigure,
+  SintraPalaceFigure,
+} from './SintraRulesFigures';
 
 interface SintraRulesModalProps {
   open: boolean;
   onClose: () => void;
 }
+
+/** Pictures for each section below, in order. */
+const SECTION_FIGURES: readonly React.ReactNode[] = [
+  null,
+  <><SintraDraftFigure /><SintraGlazierFigure /></>,
+  <SintraBrokenFigure />,
+  <SintraCascadeFigure />,
+  <SintraPalaceFigure />,
+];
 
 export const SintraRulesModal: React.FC<SintraRulesModalProps> = ({ open, onClose }) => {
   const locale = useLocale();
@@ -66,7 +82,7 @@ export const SintraRulesModal: React.FC<SintraRulesModalProps> = ({ open, onClos
       maxWidthClass="max-w-xl"
     >
       <div className="space-y-3 text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-        {sections.map((sec) => (
+        {sections.map((sec, i) => (
           <div
             key={sec.title}
             className="rounded-xl p-3 border"
@@ -75,6 +91,7 @@ export const SintraRulesModal: React.FC<SintraRulesModalProps> = ({ open, onClos
             <h3 className="font-bold text-sm mb-1" style={{ color: 'var(--text-primary)' }}>
               {sec.title}
             </h3>
+            {SECTION_FIGURES[i]}
             <p>{sec.body}</p>
           </div>
         ))}
