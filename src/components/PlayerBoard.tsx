@@ -268,11 +268,16 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
       {/* Main Split: Pattern Lines (left) + Arrow + 5x5 Wall (right) */}
       <div className="board-fit-main relative flex items-center justify-center">
         {showCorner && (
-          <div className="beside-opponent absolute left-0 top-0 max-w-20 text-xs font-bold leading-tight pointer-events-none">
+          <div className="beside-opponent absolute left-0 top-0 max-w-24 text-xs font-bold leading-tight pointer-events-none">
             <div className="truncate" style={{ color: 'var(--text-primary)' }}>
               {player.name}
             </div>
-            <div style={{ color: 'var(--accent-primary)' }}>{player.score} pts</div>
+            <div className="flex items-center gap-1" style={{ color: 'var(--accent-primary)' }}>
+              <span>{player.score} pts</span>
+              {state.expansions?.doubleScoreMarkers && !player.usedDoubleMarker && (
+                <span className="text-[9px] px-1 rounded bg-amber-400/20 text-amber-300">×2</span>
+              )}
+            </div>
           </div>
         )}
         {/* Pattern Lines (5 rows, right-aligned) */}
@@ -549,11 +554,15 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
                   : 'border-rose-500/50 bg-rose-500/12 text-rose-300 hover:bg-rose-500/25'
               }`}
             >
-              {compact
-                ? `${pt ? 'Chão' : 'Floor'} -${floorPreview?.floorPenaltyDelta ?? 0}`
-                : pt
-                  ? `Enviar ao Chão (-${floorPreview?.floorPenaltyDelta ?? 0} pts)`
-                  : `Drop to Floor (-${floorPreview?.floorPenaltyDelta ?? 0} pts)`}
+              {(() => {
+                const pen = floorPreview?.floorPenaltyDelta ?? 0;
+                const penText = pen > 0 ? `-${pen}` : '0';
+                return compact
+                  ? `${pt ? 'Chão' : 'Floor'} ${penText}`
+                  : pt
+                    ? `Enviar ao Chão (${penText} pts)`
+                    : `Drop to Floor (${penText} pts)`;
+              })()}
             </button>
           )}
         </div>
@@ -570,6 +579,7 @@ export const PlayerBoard: React.FC<PlayerBoardProps> = ({
             >
               {!compact && <span className="text-[10px] font-bold text-emerald-400">🛡0</span>}
               <div
+                data-spot={spots.floorShield(playerIndex)}
                 className="board-cell board-cell-floor"
                 style={{
                   background: 'rgba(16, 185, 129, 0.14)',

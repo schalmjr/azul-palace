@@ -165,10 +165,12 @@ export function evaluateMove(
   // 5. Strategic wall position (columns, sets, center adjacency) for Artisan
   if (difficulty !== 'apprentice') {
     const willHaveJoker = (line.jokerCount ?? 0) + preview.jokerCount > 0;
-    const cols = getLegalWallCols(player.wall, state.variant, row, move.color, willHaveJoker);
+    const effectiveColor: Tile =
+      move.color === 'joker' ? (line.color ?? 'joker') : move.color;
+    const cols = getLegalWallCols(player.wall, state.variant, row, effectiveColor, willHaveJoker);
     if (cols.length > 0) {
       const bestPos = Math.max(
-        ...cols.map((c) => strategicSlotValue(player, state.variant, row, c, move.color, willHaveJoker))
+        ...cols.map((c) => strategicSlotValue(player, state.variant, row, c, effectiveColor, willHaveJoker))
       );
       score += bestPos * 0.65;
     }
@@ -373,20 +375,22 @@ export function getCoachSuggestion(state: GameState): CoachAdvice | null {
   const srcPt = bestMove.source.kind === 'factory' ? `Fábrica ${bestMove.source.index + 1}` : 'o Centro';
 
   if (bestMove.target.kind === 'floor') {
+    const floorCostEn = preview.floorPenaltyDelta > 0 ? `-${preview.floorPenaltyDelta} pts` : '0 pts';
+    const floorCostPt = preview.floorPenaltyDelta > 0 ? `-${preview.floorPenaltyDelta} pts` : '0 pts';
     const hasOpenLine = getLegalDraftMoves(state).some((m) => m.target.kind === 'line');
     if (hasOpenLine) {
       return {
         move: bestMove,
         score: bestScore,
-        reasonEn: `Take ${pickEn} from ${srcEn} straight to the Floor (-${preview.floorPenaltyDelta} pts): looking ahead, filling a row now would cost you more.`,
-        reasonPt: `Leve ${pickPt} de ${srcPt} direto ao Chão (-${preview.floorPenaltyDelta} pts): olhando adiante, preencher uma linha agora custaria mais.`,
+        reasonEn: `Take ${pickEn} from ${srcEn} straight to the Floor (${floorCostEn}): looking ahead, filling a row now would cost you more.`,
+        reasonPt: `Leve ${pickPt} de ${srcPt} direto ao Chão (${floorCostPt}): olhando adiante, preencher uma linha agora custaria mais.`,
       };
     }
     return {
       move: bestMove,
       score: bestScore,
-      reasonEn: `All matching lines are blocked — take ${pickEn} from ${srcEn} to the Floor to minimize penalty (-${preview.floorPenaltyDelta} pts).`,
-      reasonPt: `As linhas compatíveis estão bloqueadas — leve ${pickPt} de ${srcPt} ao Chão para minimizar a penalidade (-${preview.floorPenaltyDelta} pts).`,
+      reasonEn: `All matching lines are blocked — take ${pickEn} from ${srcEn} to the Floor to minimize penalty (${floorCostEn}).`,
+      reasonPt: `As linhas compatíveis estão bloqueadas — leve ${pickPt} de ${srcPt} ao Chão para minimizar a penalidade (${floorCostPt}).`,
     };
   }
 

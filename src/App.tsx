@@ -33,7 +33,7 @@ import { claimFirstDailyResult, getDailyStreak, loadRecords, recordFinishedMatch
 import { recordAction, replayLogFromStates, rewindReplayLog, startReplayLog, type ReplayLog } from './engine/replay';
 import { soundFx } from './engine/sound';
 import { applyTheme, loadTheme, type ThemeId } from './theme';
-import { usePreferences } from './preferences';
+import { updatePreferences, usePreferences } from './preferences';
 import { EXPANSION_LABELS, toggleLocale, useLocale, WALL_LABELS } from './i18n';
 import { useIsLandscapePhone, useIsPhone } from './phoneLayout';
 import { draftDuration, useMotionTiming } from './motion';
@@ -1242,6 +1242,71 @@ export const App: React.FC = () => {
                     compact={isPhone}
                     showCorner={wantsOpponent && shown.players.length === 2}
                   />
+
+                  {/* Desktop Live Opponent Boards (all other players visible simultaneously) */}
+                  {!isPhone && shown.players.length > 1 && (() => {
+                    const otherIndices = shown.players
+                      .map((_, i) => i)
+                      .filter((i) => i !== viewingIndex);
+                    const multi = otherIndices.length > 1;
+                    return (
+                      <section
+                        aria-label={
+                          multi
+                            ? pt
+                              ? 'Tabuleiros dos outros jogadores'
+                              : "Other players' boards"
+                            : pt
+                              ? 'Tabuleiro do adversário'
+                              : "Opponent's board"
+                        }
+                        className="space-y-2 pt-0.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 px-0.5">
+                          <h2
+                            className="text-xs font-semibold uppercase tracking-wider"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            {multi
+                              ? pt
+                                ? 'Outros Tabuleiros'
+                                : "Other Players' Boards"
+                              : pt
+                                ? 'Tabuleiro do Adversário'
+                                : "Opponent's Board"}
+                          </h2>
+                          <button
+                            type="button"
+                            aria-expanded={prefs.showDesktopOpponents}
+                            onClick={() => updatePreferences({ showDesktopOpponents: !prefs.showDesktopOpponents })}
+                            className="text-[11px] font-semibold px-2 py-0.5 rounded-lg border hover:bg-white/10 cursor-pointer"
+                            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+                          >
+                            {prefs.showDesktopOpponents
+                              ? pt
+                                ? 'Ocultar'
+                                : 'Hide'
+                              : pt
+                                ? 'Mostrar'
+                                : 'Show'}
+                          </button>
+                        </div>
+                        {prefs.showDesktopOpponents && (
+                          <div className={`grid gap-3 ${multi ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'}`}>
+                            {otherIndices.map((idx) => (
+                              <OpponentBoard
+                                key={shown.players[idx].id}
+                                state={shown}
+                                playerIndex={idx}
+                                desktop
+                                onInspect={() => setViewingIndex(idx)}
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })()}
                 </div>
               </div>
             )}

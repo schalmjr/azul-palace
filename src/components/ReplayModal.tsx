@@ -87,13 +87,36 @@ const ReplayBoard: React.FC<{
   const board = getBoard(state.variant);
   const preview = move ? previewDraftMove(state, playerIndex, move) : null;
   const landingRow = move?.target.kind === 'line' ? move.target.row : -1;
-  const floorAdds: (typeof player.floor)[number][] =
-    move && preview
-      ? [
-          ...(preview.takesFirstMarker ? (['first'] as const) : []),
-          ...Array.from({ length: preview.overflowToFloor }, () => move.color),
-        ]
-      : [];
+  const grantsShield = Boolean(
+    move &&
+      move.source.kind === 'factory' &&
+      state.factorySpecials?.[move.source.index]?.kind === 'floor_shield'
+  );
+  const hasShieldSlot = player.floorShield !== undefined || grantsShield;
+  const shieldReady = player.floorShield === 'ready' || grantsShield;
+  const incomingFloor: (typeof player.floor)[number][] = (() => {
+    if (!move || !preview) return [];
+    const items: (typeof player.floor)[number][] = [];
+    if (preview.takesFirstMarker) items.push('first');
+    const regCount = preview.tileCount - preview.jokerCount;
+    const placedJokers =
+      landingRow >= 0
+        ? Math.min(preview.jokerCount, player.patternLines[landingRow].capacity - player.patternLines[landingRow].count)
+        : 0;
+    const placedReg =
+      landingRow >= 0
+        ? Math.min(regCount, player.patternLines[landingRow].capacity - player.patternLines[landingRow].count - placedJokers)
+        : 0;
+    const overflowReg = regCount - placedReg;
+    const overflowJokers = preview.jokerCount - placedJokers;
+    if (move.color !== 'joker') {
+      for (let i = 0; i < overflowReg; i++) items.push(move.color);
+    }
+    for (let i = 0; i < overflowJokers; i++) items.push('joker');
+    return items;
+  })();
+  const shieldedAdd = shieldReady && incomingFloor.length > 0 ? incomingFloor[0] : null;
+  const floorAdds = shieldedAdd ? incomingFloor.slice(1) : incomingFloor;
 
   return (
     <div className="space-y-2">
@@ -167,11 +190,20 @@ const ReplayBoard: React.FC<{
         </div>
       </div>
       <div className="flex items-end justify-center gap-1">
-        {player.floorShield !== undefined && (
+        {hasShieldSlot && (
           <div className="text-center">
             <span className="block text-[10px] leading-tight font-bold text-emerald-400">🛡0</span>
-            <div className={CELL} style={{ background: 'rgba(16,185,129,0.14)', border: '1px solid #10b981' }}>
-              {player.floorShield !== 'ready' ? <AzulejoTile color={player.floorShield} size="xs" /> : <Empty />}
+            <div
+              className={`${CELL} ${shieldedAdd ? 'ring-2 ring-emerald-400' : ''}`}
+              style={{ background: 'rgba(16,185,129,0.14)', border: '1px solid #10b981' }}
+            >
+              {player.floorShield && player.floorShield !== 'ready' ? (
+                <AzulejoTile color={player.floorShield} size="xs" />
+              ) : shieldedAdd ? (
+                <AzulejoTile color={shieldedAdd} size="xs" />
+              ) : (
+                <Empty />
+              )}
             </div>
           </div>
         )}
@@ -396,7 +428,7 @@ const ReplayViewer: React.FC<{ replay: SavedReplay; steps: ReplayStep[] }> = ({ 
         ))}
       </div>
 
-      {action.kind === 'draft' && <ReplayTable state={board} move={move} />}
+      {(action.kind === 'draft' || action.kind === 'split') && <ReplayTable state={board} move={move} />}
       <ReplayBoard state={board} playerIndex={boardIndex} move={move} wallPick={wallPick} />
 
       <p aria-live="polite" className="text-xs text-center min-h-8" style={{ color: 'var(--text-secondary)' }}>

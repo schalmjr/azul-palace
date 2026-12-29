@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isTileStyleId, type TileStyleId } from './tileStyles';
 
 export type MotionSpeed = 'normal' | 'fast' | 'off';
 
@@ -15,6 +16,8 @@ export interface Preferences {
   showPatternSymbols: boolean; // Always-on geometric pattern accessibility aid
   autoShowRecap: boolean;
   phoneView: PhoneView;
+  tileStyle: TileStyleId;
+  showDesktopOpponents: boolean;
 }
 
 const PREF_KEY = 'azul-palace-prefs-v1';
@@ -25,6 +28,8 @@ const DEFAULTS: Preferences = {
   showPatternSymbols: true,
   autoShowRecap: true,
   phoneView: 'both',
+  tileStyle: 'azulejo',
+  showDesktopOpponents: true,
 };
 
 const listeners = new Set<() => void>();
@@ -34,7 +39,16 @@ let cached: Preferences = (() => {
   try {
     const raw = localStorage.getItem(PREF_KEY);
     if (!raw) return DEFAULTS;
-    return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Preferences>) };
+    const parsed = JSON.parse(raw) as Partial<Preferences>;
+    return {
+      ...DEFAULTS,
+      ...parsed,
+      tileStyle: isTileStyleId(parsed.tileStyle) ? parsed.tileStyle : DEFAULTS.tileStyle,
+      showDesktopOpponents:
+        typeof parsed.showDesktopOpponents === 'boolean'
+          ? parsed.showDesktopOpponents
+          : DEFAULTS.showDesktopOpponents,
+    };
   } catch {
     return DEFAULTS;
   }

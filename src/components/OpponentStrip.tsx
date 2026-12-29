@@ -1,5 +1,7 @@
 import React from 'react';
 import type { GameState } from '../types/game';
+import { usePreferences } from '../preferences';
+import { TILE_STYLE_SWATCHES } from '../tileStyles';
 import { useLocale } from '../i18n';
 import { spots } from './TileFlights';
 
@@ -10,17 +12,10 @@ interface OpponentStripProps {
   compact?: boolean;
 }
 
-const MINI_COLOR: Record<string, string> = {
-  blue: '#2563eb',
-  yellow: '#eab308',
-  red: '#dc2626',
-  black: '#334155',
-  teal: '#06b6d4',
-  joker: 'linear-gradient(135deg, #fde68a, #f5d0fe, #bae6fd)',
-};
-
 export const OpponentStrip: React.FC<OpponentStripProps> = ({ state, viewingIndex, onSelectPlayer, compact = false }) => {
   const pt = useLocale() === 'pt-BR';
+  const { tileStyle } = usePreferences();
+  const miniColor = TILE_STYLE_SWATCHES[tileStyle];
 
   return (
     <div className={`flex items-stretch ${compact ? 'gap-2 w-full' : 'gap-2 overflow-x-auto no-scrollbar -mx-1 -mt-1 p-1'}`} role="tablist" aria-label={pt ? 'Jogadores' : 'Players'}>
@@ -56,7 +51,7 @@ export const OpponentStrip: React.FC<OpponentStripProps> = ({ state, viewingInde
                     key={`${r}-${c}`}
                     className={compact ? 'w-[5px] h-[5px] rounded-[1px]' : 'w-2 h-2 rounded-[2px]'}
                     style={{
-                      background: cell ? MINI_COLOR[cell] : 'rgba(148,163,184,0.18)',
+                      background: cell ? miniColor[cell] : 'rgba(148,163,184,0.18)',
                     }}
                   />
                 ))

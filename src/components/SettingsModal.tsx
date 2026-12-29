@@ -1,9 +1,11 @@
 import React from 'react';
 import { setLocale, useLocale } from '../i18n';
 import { THEMES, type ThemeId } from '../theme';
+import { TILE_STYLES } from '../tileStyles';
 import { updatePreferences, usePreferences, type MotionSpeed, type PhoneView } from '../preferences';
 import { useIsLandscapePhone, useIsPhone } from '../phoneLayout';
 import { soundFx } from '../engine/sound';
+import { AzulejoTile } from './AzulejoTile';
 import { ModalDialog } from './ModalDialog';
 
 interface SettingsModalProps {
@@ -34,7 +36,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       open={open}
       onClose={onClose}
       title={pt ? 'Configurações e Temas' : 'Settings & Themes'}
-      subtitle={pt ? 'Personalize o idioma, o som, a animação e a paleta do palácio.' : 'Customize language, audio, motion, and palace palette.'}
+      subtitle={pt ? 'Personalize idioma, estilo dos azulejos, som, animação e paleta.' : 'Customize language, tile set, audio, motion, and palace palette.'}
       maxWidthClass="max-w-lg"
     >
       <div className="space-y-5 text-sm">
@@ -64,6 +66,50 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {label}
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Tile Styles */}
+        <div>
+          <span className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--text-muted)' }}>
+            {pt ? 'Tipo de Azulejo' : 'Tile Style'}
+          </span>
+          <div className="space-y-1.5">
+            {TILE_STYLES.map((ts) => {
+              const active = ts.id === prefs.tileStyle;
+              return (
+                <button
+                  key={ts.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    updatePreferences({ tileStyle: ts.id });
+                    soundFx.playTileSelect();
+                  }}
+                  className={`w-full p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    active ? 'ring-2 ring-amber-400' : 'opacity-80 hover:opacity-100'
+                  }`}
+                  style={{
+                    background: active ? 'var(--bg-surface-alt)' : 'var(--bg-slot)',
+                    borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="font-bold text-xs" style={{ color: 'var(--text-primary)' }}>
+                      {pt ? ts.namePt : ts.nameEn}
+                    </span>
+                    <span className="flex items-center gap-1" aria-hidden="true">
+                      {(['blue', 'yellow', 'red', 'black', 'teal', 'joker'] as const).map((c) => (
+                        <AzulejoTile key={c} color={c} size="xs" tileStyle={ts.id} />
+                      ))}
+                    </span>
+                  </div>
+                  <p className="text-[11px] mt-1 leading-snug" style={{ color: 'var(--text-muted)' }}>
+                    {pt ? ts.descPt : ts.descEn}
+                  </p>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -162,8 +208,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
 
-        {/* Phone layout */}
-        {isPhone && (
+        {/* Phone vs Desktop Board Layout */}
+        {isPhone ? (
           <div className="space-y-2.5">
             <span className="block text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
               {pt ? 'Tela do Celular' : 'Phone Screen'}
@@ -205,6 +251,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 }[prefs.phoneView]
               }
             </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <span className="block text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              {pt ? 'Mesa no Computador' : 'Desktop Tabletop'}
+            </span>
+            <label className="flex items-center gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={prefs.showDesktopOpponents}
+                onChange={(e) => updatePreferences({ showDesktopOpponents: e.target.checked })}
+                className="w-4 h-4 accent-amber-500"
+              />
+              <span className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
+                {pt
+                  ? 'Mostrar os tabuleiros dos outros jogadores ao vivo na tela'
+                  : 'Show other players’ boards live on the tabletop'}
+              </span>
+            </label>
           </div>
         )}
 

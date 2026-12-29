@@ -1,4 +1,5 @@
 import React from 'react';
+import { getBoard, getPrintedColor } from '../engine/boards';
 import { hasCompletedAnyRow, isFinalRecap } from '../engine/rules';
 import type { GameState } from '../types/game';
 import { useLocale } from '../i18n';
@@ -20,6 +21,7 @@ export const RoundRecapModal: React.FC<RoundRecapModalProps> = ({ state, canCont
 
   const matchEnds = isFinalRecap(state);
   const nextStarter = state.players[recap.nextFirstPlayerIndex]?.name ?? '';
+  const hasPrintedDouble = getBoard(state.variant).printedMultiplier === 2;
 
   return (
     <ModalDialog
@@ -85,29 +87,40 @@ export const RoundRecapModal: React.FC<RoundRecapModalProps> = ({ state, canCont
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {sum.placements.map((pl, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs"
-                      style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
-                    >
-                      <AzulejoTile color={pl.color} size="xs" />
-                      <span>
-                        {pt ? `L${pl.row + 1}` : `R${pl.row + 1}`}:{' '}
-                        <strong className="text-emerald-400">+{pl.points}</strong>
-                        {pl.doubled && (
-                          <span className="ml-1 font-bold text-amber-400">
-                            {pl.doubleMarkerColor ? '⚡×2' : '×2'}
-                          </span>
-                        )}
-                        {pl.horizontalRun > 1 && pl.verticalRun > 1 && (
-                          <span className="ml-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                            ({pl.horizontalRun}↔ + {pl.verticalRun}↕)
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  ))}
+                  {sum.placements.map((pl, idx) => {
+                    const isCrystalDouble = hasPrintedDouble && getPrintedColor(state.variant, pl.row, pl.col) !== null;
+                    const multBadge =
+                      pl.doubleMarkerColor && isCrystalDouble
+                        ? '⚡×4'
+                        : pl.doubleMarkerColor
+                          ? '⚡×2'
+                          : pl.doubled
+                            ? '×2'
+                            : null;
+                    return (
+                      <div
+                        key={idx}
+                        className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs"
+                        style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
+                      >
+                        <AzulejoTile color={pl.color} size="xs" />
+                        <span>
+                          {pt ? `L${pl.row + 1}` : `R${pl.row + 1}`}:{' '}
+                          <strong className="text-emerald-400">+{pl.points}</strong>
+                          {multBadge && (
+                            <span className="ml-1 font-bold text-amber-400">
+                              {multBadge}
+                            </span>
+                          )}
+                          {pl.horizontalRun > 1 && pl.verticalRun > 1 && (
+                            <span className="ml-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                              ({pl.horizontalRun}↔ + {pl.verticalRun}↕)
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 

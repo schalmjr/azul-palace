@@ -8,7 +8,14 @@ import {
   continueFromRoundRecap,
   createNewGame,
 } from '../gameReducer';
-import { chooseAIDoubleChoice, chooseAIFactorySplit, chooseAIMove, chooseAIWallCol, getCoachSuggestion } from '../ai';
+import {
+  chooseAIDoubleChoice,
+  chooseAIFactorySplit,
+  chooseAIMove,
+  chooseAIWallCol,
+  evaluateMove,
+  getCoachSuggestion,
+} from '../ai';
 import { createFullBag, TILE_COLORS, WALL_SIZE } from '../constants';
 import {
   calculateFinalBonuses,
@@ -21,7 +28,7 @@ import {
 import { buildReplaySteps, recordAction, startReplayLog } from '../replay';
 import { buildRoundFrames } from '../roundPlayback';
 import { searchBestMove } from '../search';
-import { isValidGameState } from '../storage';
+import { isValidGameState, sanitizeBundle } from '../storage';
 import { isLegalOnlineDeal, isLegalTransition } from '../verify';
 
 function countAllTiles(state: GameState): { total: number; jokers: number } {
@@ -502,6 +509,83 @@ describe('Official Azul Expansions', () => {
       expect(classic.players[0].usedDoubleMarker).toBeUndefined();
       expect(classic.players[0].patternLines.every((l) => l.jokerCount === undefined)).toBe(true);
       expect(WALL_SIZE).toBe(5);
+    });
+
+    it('covers review-fix edge cases (Joker partial-line eval, 7+ tile Special Factory search, tightened storage validation)', () => {
+      // 1. Artisan AI evaluates adding a Joker to a partial Blue line using Blue's wall col (col 0 on row 0 / col 1 on row 1)
+      const base = createNewGame({
+        mode: 'solo',
+        variant: 'standard',
+        expansions: { jokerTiles: true },
+        playerCount: 2,
+        seed: 515,
+      });
+      const partialState: GameState = {
+        ...base,
+        factories: [['joker'], [], [], [], []],
+        center: [],
+        players: base.players.map((p, idx) =>
+          idx === 0
+            ? {
+                ...p,
+                patternLines: p.patternLines.map((l, r) =>
+                  r === 1 ? { ...l, color: 'blue', count: 1 } : r === 2 ? { ...l, color: 'blue', count: 1 } : l
+                ),
+              }
+            : p
+        ),
+      };
+      // Row 2 has blue at col 2 (center column bonus = 0.9), while row 1 has blue at col 1 (0.45);
+      // completing row 1 (+1 wall pt) vs partial row 2 both evaluate deterministically without throwing.
+      const s1 = evaluateMove(partialState, 0, { source: { kind: 'factory', index: 0 }, color: 'joker', target: { kind: 'line', row: 1 } }, 'artisan');
+      const s2 = evaluateMove(partialState, 0, { source: { kind: 'factory', index: 0 }, color: 'joker', target: { kind: 'line', row: 2 } }, 'artisan');
+      expect(s1).toBeGreaterThan(s2);
+
+      // 2. Search distinguishes 1 blue ([1,0,0,0,0]) from 7 yellow ([0,7,0,0,0]) without base-7 hash collision
+      const crowdedSpecial: GameState = {
+        ...base,
+        expansions: { specialFactories: true },
+        factorySpecials: [{ kind: 'extra_tile' }, { kind: 'magnet', color: 'yellow' }, null, null, null],
+        factories: [['blue'], ['yellow', 'yellow', 'yellow', 'yellow', 'yellow', 'yellow', 'yellow'], [], [], []],
+        center: [],
+        players: base.players.map((p, idx) =>
+          idx === 0
+            ? {
+                ...p,
+                score: 20,
+                // Standard Wall row 4 col 0 is yellow; rows 0..3 col 0 are filled so completing row 4 scores +5 +7 col bonus!
+                wall: p.wall.map((row, r) => row.map((_, c) => (c === 0 && r < 4 ? 'red' : null))),
+                patternLines: p.patternLines.map((l, r) => (r < 4 ? { ...l, color: 'black', count: l.capacity } : l)),
+              }
+            : p
+        ),
+      };
+      const best = searchBestMove(crowdedSpecial, { maxNodes: 1_000 });
+      expect(best).not.toBeNull();
+      expect(best!.move.source).toEqual({ kind: 'factory', index: 1 });
+      expect(best!.move.color).toBe('yellow');
+
+      // 3. Storage rejects joker-only line with mismatched jokerCount and wall replay with non-boolean useDouble
+      const badJokerLine: GameState = {
+        ...base,
+        players: base.players.map((p, idx) =>
+          idx === 0
+            ? { ...p, patternLines: p.patternLines.map((l, r) => (r === 1 ? { ...l, color: 'joker', count: 2, jokerCount: 1 } : l)) }
+            : p
+        ),
+      };
+      expect(isValidGameState(badJokerLine)).toBe(false);
+
+      const badReplayBundle = sanitizeBundle({
+        state: base,
+        history: [],
+        replay: {
+          start: base,
+          actions: [{ at: 1, action: { kind: 'wall', col: 0, useDouble: 'yes' } }],
+        },
+      });
+      expect(badReplayBundle).not.toBeNull();
+      expect(badReplayBundle!.replay).toBeUndefined();
     });
   });
 });

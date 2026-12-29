@@ -136,48 +136,42 @@ service cloud.firestore {
 
     // ---------- Online Multiplayer Rooms ----------
 
-    function validNameAt(names, idx) {
-      return idx >= names.size()
-        || (names[idx] is string && names[idx].size() > 0 && names[idx].size() <= 20);
-    }
-
-    function validSeatAt(seats, owners, idx) {
-      return idx >= seats.size()
-        || (seats[idx] is string && seats[idx] in owners);
+    function validName(s) {
+      return s is string && s.size() > 0 && s.size() <= 20;
     }
 
     function isValidRoom(data, roomCode) {
-      return data.keys().hasAll([
-          'code', 'status', 'hostId', 'variant', 'owners', 'names',
-          'seats', 'members', 'turn', 'round', 'moves', 'pendingOverBy',
-          'pendingStateJson', 'stateJson', 'serverCreatedAt', 'serverUpdatedAt'
-        ])
-        && data.keys().hasOnly([
-          'code', 'status', 'hostId', 'variant', 'expansions', 'owners', 'names',
-          'seats', 'members', 'turn', 'round', 'moves', 'pendingOverBy',
-          'pendingStateJson', 'stateJson', 'serverCreatedAt', 'serverUpdatedAt'
-        ])
-        && data.code is string && data.code == roomCode && roomCode.matches('^[A-Z0-9]{6}$')
-        && data.status is string && data.status in ['lobby', 'playing', 'pending_over', 'over']
+      let keys = data.keys();
+      let req = [
+        'code', 'status', 'hostId', 'variant', 'owners', 'names',
+        'seats', 'members', 'turn', 'round', 'moves', 'pendingOverBy',
+        'pendingStateJson', 'stateJson', 'serverCreatedAt', 'serverUpdatedAt'
+      ];
+      let owners = data.owners;
+      let n = owners.size();
+      return keys.hasAll(req)
+        && keys.size() == ('expansions' in data ? 17 : 16)
+        && data.code == roomCode && roomCode.matches('^[A-Z0-9]{6}$')
+        && data.status in ['lobby', 'playing', 'pending_over', 'over']
         && data.hostId is string && data.hostId.size() > 0 && data.hostId.size() <= 128
-        && data.variant is string && data.variant in ['standard', 'variant', 'crystal_double', 'crystal_bonus']
+        && data.variant in ['standard', 'variant', 'crystal_double', 'crystal_bonus']
         && (!('expansions' in data)
           || (data.expansions is list
             && data.expansions.size() <= 3
             && data.expansions.toSet().size() == data.expansions.size()
             && data.expansions.hasOnly(['joker_tiles', 'special_factories', 'double_markers'])))
-        && data.owners is list && data.owners.size() >= 1 && data.owners.size() <= 4
-        && data.owners.toSet().size() == data.owners.size()
-        && data.hostId in data.owners
-        && data.names is list && data.names.size() == data.owners.size()
-        && validNameAt(data.names, 0) && validNameAt(data.names, 1)
-        && validNameAt(data.names, 2) && validNameAt(data.names, 3)
-        && data.seats is list && data.seats.size() == data.owners.size()
-        && validSeatAt(data.seats, data.owners, 0) && validSeatAt(data.seats, data.owners, 1)
-        && validSeatAt(data.seats, data.owners, 2) && validSeatAt(data.seats, data.owners, 3)
-        && data.members is list && data.members.size() == data.owners.size()
-        && data.members.toSet() == data.owners.toSet()
-        && data.turn is int && data.turn >= 0 && data.turn < data.owners.size()
+        && owners is list && n >= 1 && n <= 4
+        && owners.toSet().size() == n
+        && data.hostId in owners
+        && data.names is list && data.names.size() == n
+        && validName(data.names[0])
+        && (n < 2 || validName(data.names[1]))
+        && (n < 3 || validName(data.names[2]))
+        && (n < 4 || validName(data.names[3]))
+        && data.seats is list && data.seats.size() == n
+        && data.seats.hasOnly(owners)
+        && data.members == owners
+        && data.turn is int && data.turn >= 0 && data.turn < n
         && data.round is int && data.round >= 0 && data.round <= 50
         && data.moves is int && data.moves >= 0 && data.moves <= 10000
         && data.pendingOverBy is string && data.pendingOverBy.size() <= 128
@@ -206,185 +200,103 @@ service cloud.firestore {
         && d.serverUpdatedAt == request.time;
     }
 
-    function prefixUnchanged(prevList, nextList, idx) {
-      return idx >= prevList.size() || nextList[idx] == prevList[idx];
+    function validLobbyJoin(prev, next, uid, diff) {
+      let n = prev.owners.size();
+      let joined = prev.owners.concat([uid]);
+      return n < 4
+        && !(uid in prev.owners)
+        && diff.hasOnly(['owners', 'names', 'seats', 'members', 'serverUpdatedAt'])
+        && next.owners == joined
+        && next.seats == joined
+        && next.names is list
+        && next.names.size() == n + 1
+        && next.names[0:n] == prev.names;
     }
 
-    function validLobbyJoin(roomCode) {
-      let prev = resource.data;
-      let next = request.resource.data;
-      let prevSize = prev.owners.size();
-      return isValidRoom(next, roomCode)
-        && prevSize < 4
-        && !(request.auth.uid in prev.owners)
-        && areImmutableFieldsUnchanged([
-          'code', 'status', 'hostId', 'variant', 'expansions', 'turn', 'round', 'moves',
-          'pendingOverBy', 'pendingStateJson', 'stateJson', 'serverCreatedAt'
-        ])
-        && next.owners.size() == prevSize + 1
-        && next.owners[prevSize] == request.auth.uid
-        && next.owners.toSet() == prev.owners.toSet().union([request.auth.uid].toSet())
-        && prefixUnchanged(prev.owners, next.owners, 0)
-        && prefixUnchanged(prev.owners, next.owners, 1)
-        && prefixUnchanged(prev.owners, next.owners, 2)
-        && next.seats.size() == prevSize + 1
-        && next.seats[prevSize] == request.auth.uid
-        && prefixUnchanged(prev.seats, next.seats, 0)
-        && prefixUnchanged(prev.seats, next.seats, 1)
-        && prefixUnchanged(prev.seats, next.seats, 2)
-        && next.members.size() == prevSize + 1
-        && next.members[prevSize] == request.auth.uid
-        && next.members.toSet() == prev.members.toSet().union([request.auth.uid].toSet())
-        && prefixUnchanged(prev.members, next.members, 0)
-        && prefixUnchanged(prev.members, next.members, 1)
-        && prefixUnchanged(prev.members, next.members, 2)
-        && next.names.size() == prevSize + 1
-        && prefixUnchanged(prev.names, next.names, 0)
-        && prefixUnchanged(prev.names, next.names, 1)
-        && prefixUnchanged(prev.names, next.names, 2)
-        && next.serverUpdatedAt == request.time;
-    }
-
-    function validHostStart(roomCode) {
-      let prev = resource.data;
-      let next = request.resource.data;
-      return isValidRoom(next, roomCode)
-        && prev.hostId == request.auth.uid
+    function validHostStart(roomCode, prev, next, uid, diff) {
+      return prev.hostId == uid
         && prev.owners.size() >= 2
-        && areImmutableFieldsUnchanged([
-          'code', 'hostId', 'variant', 'expansions', 'owners', 'names', 'seats', 'members',
-          'pendingOverBy', 'pendingStateJson', 'serverCreatedAt'
-        ])
+        && diff.hasOnly(['status', 'turn', 'round', 'moves', 'stateJson', 'serverUpdatedAt'])
         && next.turn == 0
         && next.moves == 1
         && next.round == 1
         && next.pendingOverBy == ''
         && next.pendingStateJson == ''
-        && next.stateJson.size() > 0
-        && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/moves/1)
-        && next.serverUpdatedAt == request.time;
+        && next.stateJson is string && next.stateJson.size() > 0
+        && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/moves/1);
     }
 
-    function validPlayingMove(roomCode) {
-      let prev = resource.data;
-      let next = request.resource.data;
+    function validPlayingTurn(roomCode, prev, next, uid, diff) {
       let moveKey = string(prev.moves + 1);
-      return isValidRoom(next, roomCode)
-        && request.auth.uid in prev.members
-        && prev.seats[prev.turn] == request.auth.uid
-        && areImmutableFieldsUnchanged([
-          'code', 'hostId', 'variant', 'expansions', 'owners', 'names', 'seats', 'members',
-          'pendingOverBy', 'pendingStateJson', 'serverCreatedAt'
-        ])
-        && next.moves == prev.moves + 1
-        && next.round >= prev.round
-        && next.round <= prev.round + 1
-        && next.pendingOverBy == ''
-        && next.pendingStateJson == ''
-        && next.stateJson.size() > 0
-        && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/moves/$(moveKey))
-        && next.serverUpdatedAt == request.time;
+      return uid in prev.members
+        && prev.seats[prev.turn] == uid
+        && ((next.status == 'playing'
+            && diff.hasOnly(['turn', 'round', 'moves', 'stateJson', 'serverUpdatedAt'])
+            && next.pendingOverBy == ''
+            && next.pendingStateJson == ''
+            && next.round is int && next.round >= prev.round && next.round <= prev.round + 1
+            && next.stateJson is string && next.stateJson.size() > 0)
+          || (next.status == 'pending_over'
+            && next.pendingOverBy == uid
+            && diff.hasOnly(['status', 'moves', 'pendingOverBy', 'pendingStateJson', 'serverUpdatedAt'])
+            && next.pendingStateJson is string && next.pendingStateJson.size() > 0))
+        && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/moves/$(moveKey));
     }
 
-    function validProposeMatchEnd(roomCode) {
-      let prev = resource.data;
-      let next = request.resource.data;
-      let moveKey = string(prev.moves + 1);
-      return isValidRoom(next, roomCode)
-        && request.auth.uid in prev.members
-        && prev.seats[prev.turn] == request.auth.uid
-        && next.diff(prev).affectedKeys().hasOnly([
-          'status', 'moves', 'pendingOverBy', 'pendingStateJson', 'serverUpdatedAt'
-        ])
-        && next.moves == prev.moves + 1
-        && next.pendingOverBy == request.auth.uid
-        && next.pendingStateJson.size() > 0
-        && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/moves/$(moveKey))
-        && next.serverUpdatedAt == request.time;
-    }
-
-    // Everything a pending_over -> over commit needs except WHO may do it
-    function commitsPendingEnd(roomCode) {
-      let prev = resource.data;
-      let next = request.resource.data;
-      return isValidRoom(next, roomCode)
-        && request.auth.uid in prev.owners
+    // Covers confirm (other owner), unanswered finalize (proposer after 180s), and dispute (other owner)
+    function validPendingOverResolution(prev, next, uid, diff) {
+      return uid in prev.owners
         && prev.pendingOverBy != ''
-        && prev.pendingStateJson.size() > 0
-        && next.stateJson == prev.pendingStateJson
         && next.pendingStateJson == ''
         && next.pendingOverBy == ''
-        && next.diff(prev).affectedKeys().hasOnly([
-          'status', 'stateJson', 'pendingStateJson', 'pendingOverBy', 'serverUpdatedAt'
-        ])
-        && next.serverUpdatedAt == request.time;
+        && ((next.status == 'over'
+            && (prev.pendingOverBy != uid
+              || request.time >= prev.serverUpdatedAt + duration.value(180, 's'))
+            && prev.pendingStateJson.size() > 0
+            && next.stateJson == prev.pendingStateJson
+            && diff.hasOnly(['status', 'stateJson', 'pendingStateJson', 'pendingOverBy', 'serverUpdatedAt']))
+          || (next.status == 'playing'
+            && prev.pendingOverBy != uid
+            && diff.hasOnly(['status', 'pendingStateJson', 'pendingOverBy', 'serverUpdatedAt'])));
     }
 
-    function validConfirmMatchEnd(roomCode) {
-      return resource.data.pendingOverBy != request.auth.uid
-        && commitsPendingEnd(roomCode);
+    // Away stand-in (replaces active turn seat after 180s) or owner reclaiming their own taken seat
+    function validSeatChange(prev, next, uid, diff) {
+      let s = prev.seats;
+      let o = prev.owners;
+      let n = o.size();
+      let isReclaim = next.serverUpdatedAt == prev.serverUpdatedAt;
+      let idx = isReclaim
+        ? (o[0] == uid ? 0 : (n > 1 && o[1] == uid ? 1 : (n > 2 && o[2] == uid ? 2 : 3)))
+        : prev.turn;
+      return uid in o
+        && s[idx] != uid
+        && next.seats == (idx > 0 ? s[0:idx] : []).concat([uid]).concat(idx + 1 < n ? s[idx + 1:n] : [])
+        && (isReclaim
+          ? diff.hasOnly(['seats'])
+          : (next.serverUpdatedAt == request.time
+            && request.time >= prev.serverUpdatedAt + duration.value(180, 's')
+            && diff.hasOnly(['seats', 'serverUpdatedAt'])));
     }
 
-    // Proposer finalizes alone once nobody has answered for the same window as an away stand-in
-    function validFinalizeUnansweredEnd(roomCode) {
-      return resource.data.pendingOverBy == request.auth.uid
-        && request.time.toMillis() - resource.data.serverUpdatedAt.toMillis() >= 180000
-        && commitsPendingEnd(roomCode);
-    }
-
-    function validDisputeMatchEnd(roomCode) {
+    function validRoomUpdate(roomCode) {
       let prev = resource.data;
       let next = request.resource.data;
-      return isValidRoom(next, roomCode)
-        && request.auth.uid in prev.owners
-        && prev.pendingOverBy != ''
-        && prev.pendingOverBy != request.auth.uid
-        && next.pendingStateJson == ''
-        && next.pendingOverBy == ''
-        && next.diff(prev).affectedKeys().hasOnly([
-          'status', 'pendingStateJson', 'pendingOverBy', 'serverUpdatedAt'
-        ])
-        && next.serverUpdatedAt == request.time;
-    }
-
-    function standInSeatMatches(prevSeats, nextSeats, turnIdx, idx) {
-      return idx >= prevSeats.size()
-        || (idx == turnIdx && nextSeats[idx] == request.auth.uid)
-        || (idx != turnIdx && nextSeats[idx] == prevSeats[idx]);
-    }
-
-    function validAwayStandIn(roomCode) {
-      let prev = resource.data;
-      let next = request.resource.data;
-      return isValidRoom(next, roomCode)
-        && request.auth.uid in prev.members
-        && prev.seats[prev.turn] != request.auth.uid
-        && request.time.toMillis() - prev.serverUpdatedAt.toMillis() >= 180000
-        && next.diff(prev).affectedKeys().hasOnly(['seats', 'serverUpdatedAt'])
-        && standInSeatMatches(prev.seats, next.seats, prev.turn, 0)
-        && standInSeatMatches(prev.seats, next.seats, prev.turn, 1)
-        && standInSeatMatches(prev.seats, next.seats, prev.turn, 2)
-        && standInSeatMatches(prev.seats, next.seats, prev.turn, 3)
-        && next.serverUpdatedAt == request.time;
-    }
-
-    function reclaimSeatMatches(prevSeats, nextSeats, owners, idx) {
-      return idx >= prevSeats.size()
-        || nextSeats[idx] == prevSeats[idx]
-        || (owners[idx] == request.auth.uid && prevSeats[idx] != request.auth.uid && nextSeats[idx] == request.auth.uid);
-    }
-
-    function validSeatReclaim(roomCode) {
-      let prev = resource.data;
-      let next = request.resource.data;
-      return isValidRoom(next, roomCode)
-        && request.auth.uid in prev.owners
-        && next.diff(prev).affectedKeys().hasOnly(['seats'])
-        && next.seats != prev.seats
-        && reclaimSeatMatches(prev.seats, next.seats, prev.owners, 0)
-        && reclaimSeatMatches(prev.seats, next.seats, prev.owners, 1)
-        && reclaimSeatMatches(prev.seats, next.seats, prev.owners, 2)
-        && reclaimSeatMatches(prev.seats, next.seats, prev.owners, 3);
+      let uid = request.auth.uid;
+      let diff = next.diff(prev).affectedKeys();
+      let ps = prev.status;
+      let ns = next.status;
+      let nowOk = next.serverUpdatedAt == request.time;
+      return (
+          (ps == 'lobby' && nowOk
+            && ((ns == 'lobby' && validLobbyJoin(prev, next, uid, diff))
+              || (ns == 'playing' && validHostStart(roomCode, prev, next, uid, diff))))
+          || (ps == 'playing'
+            && ((nowOk && next.moves == prev.moves + 1 && validPlayingTurn(roomCode, prev, next, uid, diff))
+              || (ns == 'playing' && next.moves == prev.moves && validSeatChange(prev, next, uid, diff))))
+          || (ps == 'pending_over' && nowOk && validPendingOverResolution(prev, next, uid, diff))
+        )
+        && isValidRoom(next, roomCode);
     }
 
     function isValidRoomMove(data, moveNum) {
@@ -409,52 +321,8 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && validRoomCreate(roomCode);
 
-      // Split update transitions so each pre-gates cheaply
       allow update: if isAuthenticated()
-        && resource.data.status == 'lobby'
-        && request.resource.data.status == 'lobby'
-        && validLobbyJoin(roomCode);
-
-      allow update: if isAuthenticated()
-        && resource.data.status == 'lobby'
-        && request.resource.data.status == 'playing'
-        && validHostStart(roomCode);
-
-      allow update: if isAuthenticated()
-        && resource.data.status == 'playing'
-        && request.resource.data.status == 'playing'
-        && request.resource.data.moves == resource.data.moves + 1
-        && validPlayingMove(roomCode);
-
-      allow update: if isAuthenticated()
-        && resource.data.status == 'playing'
-        && request.resource.data.status == 'pending_over'
-        && request.resource.data.moves == resource.data.moves + 1
-        && validProposeMatchEnd(roomCode);
-
-      allow update: if isAuthenticated()
-        && resource.data.status == 'pending_over'
-        && request.resource.data.status == 'over'
-        && (validConfirmMatchEnd(roomCode) || validFinalizeUnansweredEnd(roomCode));
-
-      allow update: if isAuthenticated()
-        && resource.data.status == 'pending_over'
-        && request.resource.data.status == 'playing'
-        && validDisputeMatchEnd(roomCode);
-
-      allow update: if isAuthenticated()
-        && resource.data.status == 'playing'
-        && request.resource.data.status == 'playing'
-        && request.resource.data.moves == resource.data.moves
-        && request.resource.data.serverUpdatedAt == request.time
-        && validAwayStandIn(roomCode);
-
-      allow update: if isAuthenticated()
-        && resource.data.status == 'playing'
-        && request.resource.data.status == 'playing'
-        && request.resource.data.moves == resource.data.moves
-        && request.resource.data.serverUpdatedAt == resource.data.serverUpdatedAt
-        && validSeatReclaim(roomCode);
+        && validRoomUpdate(roomCode);
 
       allow delete: if false;
 

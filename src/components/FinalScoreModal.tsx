@@ -2,8 +2,11 @@ import React from 'react';
 import type { GameState } from '../types/game';
 import type { AchievementDef } from '../engine/records';
 import { getBoard } from '../engine/boards';
+import { expansionsToKeys } from '../engine/constants';
 import { rankFinalScores } from '../engine/rules';
-import { useLocale, WALL_LABELS } from '../i18n';
+import { getPreferences } from '../preferences';
+import { TILE_STYLE_SWATCHES } from '../tileStyles';
+import { EXPANSION_LABELS, useLocale, WALL_LABELS } from '../i18n';
 import { ModalDialog } from './ModalDialog';
 
 interface FinalScoreModalProps {
@@ -19,17 +22,18 @@ interface FinalScoreModalProps {
   onGoHome: () => void;
 }
 
-const TILE_HEX: Record<string, string> = {
-  blue: '#2563eb',
-  yellow: '#eab308',
-  red: '#dc2626',
-  black: '#334155',
-  teal: '#0891b2',
-  joker: '#fef3c7',
-};
-
 /** Render a downloadable high-DPI PNG masterpiece summary card for the completed match. */
 function downloadMasterpieceCard(state: GameState, pt: boolean): void {
+  const locale = pt ? 'pt-BR' : 'en';
+  const swatches = TILE_STYLE_SWATCHES[getPreferences().tileStyle];
+  const tileHex: Record<string, string> = {
+    blue: swatches.blue,
+    yellow: swatches.yellow,
+    red: swatches.red,
+    black: swatches.black,
+    teal: swatches.teal,
+    joker: '#fef3c7',
+  };
   const canvas = document.createElement('canvas');
   canvas.width = 960;
   canvas.height = 540;
@@ -57,10 +61,15 @@ function downloadMasterpieceCard(state: GameState, pt: boolean): void {
   ctx.fillText('AZUL PALACE', 52, 78);
   ctx.fillStyle = '#eab308';
   ctx.font = '16px system-ui, sans-serif';
+  const expTags = expansionsToKeys(state.expansions).map(
+    (k) => `${EXPANSION_LABELS[locale][k].icon} ${EXPANSION_LABELS[locale][k].short}`
+  );
   const sub = state.dailyKey
     ? `${pt ? 'Desafio Diário' : 'Daily Challenge'} · ${state.dailyKey}`
-    : `${pt ? 'Rodadas' : 'Rounds'}: ${state.round} · ${WALL_LABELS[pt ? 'pt-BR' : 'en'][state.variant].short}`;
-  ctx.fillText(sub, 52, 106);
+    : `${pt ? 'Rodadas' : 'Rounds'}: ${state.round} · ${WALL_LABELS[locale][state.variant].short}${
+        expTags.length > 0 ? ` · ${expTags.join(' · ')}` : ''
+      }`;
+  ctx.fillText(sub, 52, 106, 530);
 
   // Draw Winner's 5x5 Wall on the right
   const hero = state.players[state.winnerIndices[0] ?? 0];
@@ -77,7 +86,7 @@ function downloadMasterpieceCard(state: GameState, pt: boolean): void {
       const tile = hero.wall[r][c];
       const x = wallX + c * (cell + gap);
       const y = wallY + r * (cell + gap);
-      ctx.fillStyle = tile ? TILE_HEX[tile] : 'rgba(148,163,184,0.12)';
+      ctx.fillStyle = tile ? tileHex[tile] : 'rgba(148,163,184,0.12)';
       ctx.fillRect(x, y, cell, cell);
       if (tile) {
         ctx.strokeStyle = tile === 'joker' ? '#d97706' : 'rgba(255,255,255,0.5)';

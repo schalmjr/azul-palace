@@ -17,6 +17,7 @@ export const spots = {
   line: (player: number, row: number, fromRight: number) => `line-${player}-${row}-${fromRight}`,
   wall: (player: number, row: number, col: number) => `wall-${player}-${row}-${col}`,
   floor: (player: number, slot: number) => `floor-${player}-${slot}`,
+  floorShield: (player: number) => `floor-shield-${player}`,
   player: (player: number) => `player-${player}`,
 };
 
@@ -112,9 +113,13 @@ export class TileFlights extends React.Component<TileFlightsProps> {
     });
     const isTaken = (color: FloorItem) =>
       color === action.color || (Boolean(action.withJokers) && color === 'joker');
+    const drafted = leaving.filter((t) => isTaken(t.color));
+    if (action.withJokers) {
+      drafted.sort((a, b) => (a.color === 'joker' ? 0 : 1) - (b.color === 'joker' ? 0 : 1));
+    }
     return {
       ...empty,
-      drafted: leaving.filter((t) => isTaken(t.color)),
+      drafted,
       spilled: action.spilledToCenter.length > 0 ? leaving.filter((t) => !isTaken(t.color)) : [],
     };
   }
@@ -138,17 +143,28 @@ export class TileFlights extends React.Component<TileFlightsProps> {
     const actor = action.actorIndex;
     const playerBefore = before.players[actor];
 
-    // Fill the line right to left, then the Floor. The first-player marker takes a Floor slot first.
+    // Fill the line right to left, then the Floor (absorbing the first Floor item into an active Shield).
     const landing: string[] = [];
     let floorSlot = playerBefore.floor.length;
-    const markerSpot = marker ? spots.floor(actor, floorSlot++) : null;
+    let shieldReady =
+      playerBefore.floorShield === 'ready' ||
+      (action.source.kind === 'factory' && before.factorySpecials?.[action.source.index]?.kind === 'floor_shield');
+    const nextFloorSpot = (): string => {
+      if (shieldReady) {
+        shieldReady = false;
+        return spots.floorShield(actor);
+      }
+      return spots.floor(actor, floorSlot++);
+    };
+
+    const markerSpot = marker ? nextFloorSpot() : null;
     if (action.target.kind === 'line') {
       const line = playerBefore.patternLines[action.target.row];
       for (let i = line.count; i < line.capacity && landing.length < drafted.length; i++) {
         landing.push(spots.line(actor, action.target.row, i));
       }
     }
-    while (landing.length < drafted.length) landing.push(spots.floor(actor, floorSlot++));
+    while (landing.length < drafted.length) landing.push(nextFloorSpot());
 
     // When the actor's board isn't on screen, their tiles go to their card at the top
     const boardShown = findSpot(spots.floor(actor, 0)) !== null;

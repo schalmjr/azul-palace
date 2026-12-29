@@ -69,7 +69,11 @@ function isValidPlayer(raw: unknown): raw is PlayerState {
         l.count >= 0 &&
         l.count <= i + 1 &&
         (l.color === null ? l.count === 0 : l.count > 0 && isTile(l.color)) &&
-        (l.jokerCount === undefined || (isInt(l.jokerCount) && l.jokerCount >= 0 && l.jokerCount <= (l.count as number)))
+        (l.jokerCount === undefined ||
+          (isInt(l.jokerCount) &&
+            l.jokerCount >= 0 &&
+            l.jokerCount <= (l.count as number) &&
+            (l.color !== 'joker' || l.jokerCount === l.count)))
     ) &&
     Array.isArray(p.wall) &&
     p.wall.length === WALL_SIZE &&
@@ -231,7 +235,12 @@ function isValidReplayLog(raw: unknown): raw is ReplayLog {
       );
     }
     if (kind === 'double') return row === null || (isInt(row) && row >= 0 && row < WALL_SIZE);
-    return kind === 'continue' || (kind === 'wall' && isInt(col));
+    return (
+      kind === 'continue' ||
+      (kind === 'wall' &&
+        isInt(col) &&
+        (entry.action.useDouble === undefined || typeof entry.action.useDouble === 'boolean'))
+    );
   });
 }
 

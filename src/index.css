@@ -582,7 +582,7 @@ dialog::backdrop {
   min-height: 3.75rem;
 }
 
-/* An opponent's whole board on phones. Same slots as your own board, sized by --opponent-cell. */
+/* An opponent's whole board on phones or desktop. Same slots as your own board, sized by container width. */
 .opponent-board {
   container-type: inline-size;
   flex-shrink: 0;
@@ -593,6 +593,16 @@ dialog::backdrop {
 
 .opponent-board > * {
   --cell: var(--fit-opponent-cell, clamp(1rem, (100cqw - 9.5rem) / 10, 2.5rem));
+}
+
+.opponent-board-desktop {
+  padding: 0.6rem 0.7rem;
+  gap: 0.55rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+.opponent-board-desktop > * {
+  --cell: clamp(1rem, (100cqw - 10.8rem) / 10, 2.05rem);
 }
 
 .opponent-board-rows {

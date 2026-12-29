@@ -295,21 +295,24 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
                   </option>
                 ))}
               </select>
-              <div className="space-y-1">
+              <fieldset className="space-y-1">
+                <legend className="text-[11px] font-semibold mb-1" style={{ color: 'var(--text-muted)' }}>
+                  {pt ? 'Expansões (Opcional)' : 'Expansions (Optional)'}
+                </legend>
                 {EXPANSION_KEYS.map((key) => {
                   const checked = selectedExpansions.includes(key);
                   const meta = EXPANSION_LABELS[locale][key];
                   return (
                     <label
                       key={key}
-                      className="flex items-center gap-2 text-xs cursor-pointer select-none min-h-6"
+                      className="flex items-center gap-2 text-xs cursor-pointer select-none min-h-8 px-1.5 rounded-lg hover:bg-white/5"
                       style={{ color: checked ? 'var(--text-primary)' : 'var(--text-secondary)' }}
                     >
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleExpansion(key)}
-                        className="w-3.5 h-3.5 accent-amber-500"
+                        className="w-4 h-4 accent-amber-500"
                       />
                       <span>
                         {meta.icon} {meta.name}
@@ -317,7 +320,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
                     </label>
                   );
                 })}
-              </div>
+              </fieldset>
               <button
                 type="button"
                 disabled={busy}
@@ -387,16 +390,28 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
                             {r.names.join(', ')}
                           </span>
                         </div>
-                        <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                          {r.status === 'lobby'
-                            ? pt
-                              ? 'Aguardando início'
-                              : 'In lobby'
-                            : r.status === 'over'
+                        <div className="flex items-center gap-1.5 flex-wrap text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                          <span>
+                            {r.status === 'lobby'
                               ? pt
-                                ? 'Finalizada'
-                                : 'Finished'
-                              : `${pt ? 'Rodada' : 'Round'} ${r.round}`}
+                                ? 'Aguardando início'
+                                : 'In lobby'
+                              : r.status === 'over'
+                                ? pt
+                                  ? 'Finalizada'
+                                  : 'Finished'
+                                : `${pt ? 'Rodada' : 'Round'} ${r.round}`}
+                          </span>
+                          {r.expansions?.map((key) => (
+                            <span
+                              key={key}
+                              title={EXPANSION_LABELS[locale][key].name}
+                              className="text-[10px] font-bold px-1.5 py-0.2 rounded-full"
+                              style={{ background: 'rgba(234, 179, 8, 0.16)', color: 'var(--accent-primary)' }}
+                            >
+                              {EXPANSION_LABELS[locale][key].icon}
+                            </span>
+                          ))}
                         </div>
                       </div>
                       {myTurn && (

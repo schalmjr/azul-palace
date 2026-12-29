@@ -152,12 +152,24 @@ class DraftSearch {
       );
     this.hasJokers = anyJokerOnTable;
     this.activeKinds = anyJokerOnTable ? TILE_KINDS : COLORS;
-    this.jokerBudget = anyJokerOnTable ? 5 : 0;
+    let jokersOnWalls = 0;
+    if (anyJokerOnTable) {
+      for (const p of state.players) {
+        for (const r of p.wall) {
+          for (const t of r) if (t === 'joker') jokersOnWalls++;
+        }
+      }
+    }
+    const totalJokers = state.expansions?.jokerTiles ? (state.players.length === 2 ? 5 : 10) : anyJokerOnTable ? 5 : 0;
+    this.jokerBudget = anyJokerOnTable ? Math.max(0, totalJokers - jokersOnWalls) : 0;
 
     this.factoryKinds = state.factories.map((_, i) => specialToDraftKind(state.factorySpecials?.[i]));
     this.shieldAvail = this.factoryKinds.map((k) => k === 'floor_shield');
     this.hasSpecials =
-      this.factoryKinds.some((k) => k !== 'normal') || state.players.some((p) => p.floorShield === 'ready');
+      Boolean(state.expansions?.specialFactories) ||
+      this.factoryKinds.some((k) => k !== 'normal') ||
+      state.factories.some((f) => f.length > 4) ||
+      state.players.some((p) => p.floorShield === 'ready');
     this.doubleMarkers =
       state.doubleMarkers && state.doubleMarkers.length > 0 ? state.doubleMarkers : null;
 
@@ -448,7 +460,7 @@ class DraftSearch {
   private rankedMoves(seatIndex: number, width: number, keepTwins = false): number[] {
     const seat = this.seats[seatIndex];
     const scored: { move: number; score: number }[] = [];
-    const seen = new Set<number>();
+    const seen = new Set<number | string>();
 
     for (let s = 0; s < this.sources.length; s++) {
       const source = this.sources[s];
@@ -458,8 +470,15 @@ class DraftSearch {
 
       // Factories holding the same tiles (and same non-split special power) are the same choice
       if (!isCenter && !keepTwins && factoryKind !== 'split') {
-        let key = factoryKind === 'keep' ? 1 : grantsShield ? 2 : 0;
-        for (let c = 0; c < this.activeKinds; c++) key = key * 7 + source[c];
+        const tag = factoryKind === 'keep' ? 1 : grantsShield ? 2 : 0;
+        let key: number | string;
+        if (this.hasSpecials) {
+          key = `${tag}:${source.subarray(0, this.activeKinds).join(',')}`;
+        } else {
+          let numKey = tag;
+          for (let c = 0; c < this.activeKinds; c++) numKey = numKey * 7 + source[c];
+          key = numKey;
+        }
         if (seen.has(key)) continue;
         seen.add(key);
       }
@@ -570,6 +589,7 @@ class DraftSearch {
     let floor = seat.floor;
     let shieldReady = seat.shieldReady;
     let bestDoubleBonus = 0;
+    let newlyTiledJokers = 0;
 
     // Tile the finished lines from top to bottom, as the round's end will
     for (let row = 0; row < WALL_SIZE; row++) {
@@ -587,6 +607,7 @@ class DraftSearch {
         continue;
       }
       wall[row][spot.col] = isJoker ? 'joker' : lineColor;
+      if (isJoker) newlyTiledJokers++;
       score += spot.points;
       if (this.doubleMarkers && !seat.usedDouble) {
         const mc = getDoubleMarkerColor(variant, row, spot.col, lineColor);
@@ -595,7 +616,9 @@ class DraftSearch {
         }
       }
     }
-    score = Math.max(0, score - calculateFloorPenalty(floor, variant));
+    const floorPen = calculateFloorPenalty(floor, variant);
+    const rawScore = score;
+    score = Math.max(0, rawScore - floorPen);
 
     const colCount = new Int8Array(WALL_SIZE);
     const rowCount = new Int8Array(WALL_SIZE);
@@ -616,7 +639,7 @@ class DraftSearch {
       }
     }
 
-    let ending = score + bestDoubleBonus;
+    let ending = Math.max(0, rawScore + bestDoubleBonus - floorPen);
     let ongoing =
       score +
       openSpace * w.openSpace +
@@ -651,7 +674,8 @@ class DraftSearch {
         colBonus * (w.bonusShare[colCount[spot.col] + 1] - w.bonusShare[colCount[spot.col]]) + colorStep;
       ongoing += (count / (row + 1)) * w.partialLine * (spot.points + bonusStep);
     }
-    return { ending, ongoing, completesRow, blocked: !canCompleteAnyRow(wall, variant, this.jokerBudget) };
+    const remainingJokers = Math.max(0, this.jokerBudget - newlyTiledJokers);
+    return { ending, ongoing, completesRow, blocked: !canCompleteAnyRow(wall, variant, remainingJokers) };
   }
 
   /** The space this seat's tile would go to, chosen the way the game places it. */

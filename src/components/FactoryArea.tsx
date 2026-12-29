@@ -483,7 +483,11 @@ export const FactoryArea: React.FC<FactoryAreaProps> = ({
               <div className="flex justify-end pt-1">
                 <button
                   type="button"
-                  onClick={() => onApplySplit(splitChoices)}
+                  onClick={() => {
+                    const normalized: Partial<Record<Tile, 'left' | 'right'>> = {};
+                    for (const t of splitDistinct) normalized[t] = splitChoices[t] ?? 'left';
+                    onApplySplit(normalized);
+                  }}
                   className="min-h-8 px-3.5 py-1 rounded-xl text-xs font-bold cursor-pointer shadow"
                   style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
                 >
@@ -552,6 +556,9 @@ export const FactoryArea: React.FC<FactoryAreaProps> = ({
                   !selected.withJokers &&
                   color === 'joker'
               );
+              const isPairableColor = Boolean(
+                selected?.source.kind === 'center' && selected.color === 'joker' && color !== 'joker'
+              );
               const isCoachTile = Boolean(
                 coachHighlight?.source.kind === 'center' &&
                   !selected &&
@@ -588,7 +595,11 @@ export const FactoryArea: React.FC<FactoryAreaProps> = ({
                       ? pt
                         ? 'Toque para somar Coringa(s) à seleção'
                         : 'Tap to also take Joker(s)'
-                      : undefined
+                      : isPairableColor
+                        ? pt
+                          ? `Toque para combinar ${TILE_LABELS[locale][color]} + Coringa`
+                          : `Tap to pair ${TILE_LABELS[locale][color]} + Joker`
+                        : undefined
                   }
                   aria-label={`${pt ? 'Pegar' : 'Take'} ${count} ${TILE_LABELS[locale][color]} (${pt ? 'Centro' : 'Center'})`}
                   className={`flex items-center rounded-xl border transition-all cursor-pointer disabled:cursor-default ${
@@ -596,7 +607,7 @@ export const FactoryArea: React.FC<FactoryAreaProps> = ({
                   } ${
                     isPicked
                       ? 'border-amber-400 bg-amber-500/15 scale-103'
-                      : isPairableJoker
+                      : isPairableJoker || isPairableColor
                         ? 'border-amber-300/70 bg-amber-500/8'
                         : isCoachTile
                           ? 'border-amber-400/80 bg-amber-500/10'
