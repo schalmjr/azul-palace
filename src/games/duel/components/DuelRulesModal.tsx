@@ -35,7 +35,7 @@ export const DuelRulesModal: React.FC<DuelRulesModalProps> = ({ open, onClose })
         },
         {
           title: '2. Ações no Seu Turno',
-          body: 'Escolha uma ação: (1) Instalar Placa de Cúpula (2 por rodada nas Rodadas 1–4, grátis entre as abertas, ou pague 1 pt por placa para comprar quantas quiser do baralho fechado, olhe só quando parar, fique com uma e devolva as outras ao fundo; podendo girar 90°); (2) Pegar uma cor do ☀️ Sol de qualquer Fábrica — as sobras nas 4 Fábricas Pequenas são empilhadas na 🌙 Lua na ordem que você escolher! (3) Coletar uma cor do TOPO das pilhas da 🌙 Lua (mais todas dessa cor na Lua Grande); (4) Pegar uma Ficha Bônus revelada quando uma Fábrica Pequena esvazia (até 2 por rodada). Você só passa quando nenhuma dessas ações é possível.',
+          body: 'Escolha uma ação: (1) Instalar Placa de Cúpula (2 por rodada nas Rodadas 1–4, grátis entre as abertas, ou pague 1 pt por placa para comprar quantas quiser do baralho fechado, olhe só quando parar, fique com uma e devolva as outras ao fundo; podendo girar 90°); (2) Pegar uma cor do ☀️ Sol de qualquer Fábrica — nas 4 Fábricas Pequenas, escolha qual cor das sobras fica no topo da pilha da 🌙 Lua! (3) Coletar uma cor do TOPO das pilhas da 🌙 Lua (mais todas dessa cor na Lua Grande); (4) Pegar uma Ficha Bônus revelada quando uma Fábrica Pequena esvazia (até 2 por rodada). Você só passa quando nenhuma dessas ações é possível.',
         },
         {
           title: '3. Linhas 1–6, Fichas Bônus & Peça Inicial',
@@ -57,7 +57,7 @@ export const DuelRulesModal: React.FC<DuelRulesModalProps> = ({ open, onClose })
         },
         {
           title: '2. Actions on Your Turn',
-          body: 'Pick one action: (1) Claim a Dome-Plate (2 per round in Rounds 1–4; free from the face-up plates, or pay 1 pt per plate to draw as many as you like from the face-down deck, look only once you stop, keep one and return the rest to the bottom; freely rotatable); (2) Draft one color from any Factory’s ☀️ Sun — leftover tiles on the 4 Small Factories stack onto its 🌙 Moon in the order you choose! (3) Collect one color from the TOP of all Small Moon stacks plus all matching tiles on the unstacked Large Moon; (4) Claim a revealed Bonus Chip once a Small Factory empties (up to 2 per round). You pass only when none of these actions is possible.',
+          body: 'Pick one action: (1) Claim a Dome-Plate (2 per round in Rounds 1–4; free from the face-up plates, or pay 1 pt per plate to draw as many as you like from the face-down deck, look only once you stop, keep one and return the rest to the bottom; freely rotatable); (2) Draft one color from any Factory’s ☀️ Sun — on the 4 Small Factories, pick which leftover color sits on top of its 🌙 Moon stack! (3) Collect one color from the TOP of all Small Moon stacks plus all matching tiles on the unstacked Large Moon; (4) Claim a revealed Bonus Chip once a Small Factory empties (up to 2 per round). You pass only when none of these actions is possible.',
         },
         {
           title: '3. Lines 1–6, Bonus Chips & Starting Player',

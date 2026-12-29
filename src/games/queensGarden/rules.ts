@@ -3,7 +3,6 @@ import {
   getHexNeighbors,
   hexKey,
   QG_COLORS,
-  QG_FACEDOWN_EXPANSION_COST,
   QG_PATTERN_VALUE,
   QG_PATTERNS,
   QG_ROUND_WHEEL,
@@ -109,11 +108,13 @@ export function previewAcquire(
     return { tiles, expansions, fitsStorage };
   };
 
-  // How many are taken as expansions rather than tiles can be what makes the selection fit
+  // When no explicit `take` choice is given, try swapping flexible hexagons between tiles and expansions to fit storage
   const first = pick();
-  for (let n = 0; !first.fitsStorage && n <= flexible.length; n++) {
-    const swapped = pick(n);
-    if (swapped.fitsStorage) return swapped;
+  if (Object.keys(take).length === 0) {
+    for (let n = 0; !first.fitsStorage && n <= flexible.length; n++) {
+      const swapped = pick(n);
+      if (swapped.fitsStorage) return swapped;
+    }
   }
   return first;
 }
@@ -141,7 +142,7 @@ function collectGroup(
 
 /**
  * Official Queen's Garden placement rule for a hexagon at `(q, r)`:
- * - It has no adjacent hexagon, or it shares its color or its pattern with AT LEAST ONE of them.
+ * - May be placed on any empty garden space (adjacent tiles need not share color or pattern).
  * - The color group and the pattern group it creates, extends or joins may not contain two identical hexagons.
  */
 function fitsGarden(player: QgPlayer, q: number, r: number, color: QgColor, pattern: QgPattern): boolean {
@@ -152,7 +153,6 @@ function fitsGarden(player: QgPlayer, q: number, r: number, color: QgColor, patt
 
   const colorGroup = collectGroup(player, neighborKeys, (t) => t.color === color);
   const patternGroup = collectGroup(player, neighborKeys, (t) => t.pattern === pattern);
-  if (colorGroup.length === 0 && patternGroup.length === 0) return false;
 
   // Within a color group identical means same pattern, and the other way around
   const patterns = [pattern, ...colorGroup.map((t) => t.pattern)];
@@ -351,7 +351,7 @@ export function getLegalQgActions(state: QgGameState): QgAction[] {
     }
   });
 
-  // C) Place a Garden Expansion (from Storage OR buy face-down for -6 pts)
+  // C) Place a Garden Expansion from Storage
   const openDocks = getOpenDocks(player);
   if (openDocks.length > 0) {
     player.storageExpansions.forEach((exp, expansionIndex) => {
@@ -363,12 +363,6 @@ export function getLegalQgActions(state: QgGameState): QgAction[] {
         }
       }
     });
-
-    if (state.supplyExpansions.length > 0 && player.score >= QG_FACEDOWN_EXPANSION_COST) {
-      for (const dockIndex of openDocks) {
-        actions.push({ kind: 'buy_facedown_expansion', dockIndex });
-      }
-    }
   }
 
   // D) Pass is always legal
@@ -377,7 +371,7 @@ export function getLegalQgActions(state: QgGameState): QgAction[] {
   return actions;
 }
 
-/** Score Phase 2 (Rotary Wheel + +1 pt per Pavilion in garden) for a player in `round`. */
+/** Score Phase 2 (Rotary Wheel's 3 active targets) for a player in `round`. */
 export function computeQgRoundScore(player: QgPlayer, round: number): {
   wheelPoints: number;
   pavilionPoints: number;
@@ -385,12 +379,8 @@ export function computeQgRoundScore(player: QgPlayer, round: number): {
 } {
   const targets = QG_ROUND_WHEEL[round] ?? [];
   let wheelPoints = 0;
-  let pavilionPoints = 0;
 
   for (const cell of Object.values(player.cells)) {
-    if (cell.feature === 'pavilion') {
-      pavilionPoints += 1;
-    }
     if (!cell.tile) continue;
     for (const t of targets) {
       if (t.kind === 'color' && cell.tile.color === t.color) {
@@ -401,7 +391,7 @@ export function computeQgRoundScore(player: QgPlayer, round: number): {
     }
   }
 
-  return { wheelPoints, pavilionPoints, total: wheelPoints + pavilionPoints };
+  return { wheelPoints, pavilionPoints: 0, total: wheelPoints };
 }
 
 /**

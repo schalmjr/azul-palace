@@ -604,7 +604,7 @@ function finishRoundAfterTiling(state: DuelGameState): DuelGameState {
 
   const starter = state.firstPlayerIndex;
 
-  return {
+  const nextRoundState: DuelGameState = {
     ...state,
     round: nextRound,
     phase: 'play',
@@ -621,6 +621,8 @@ function finishRoundAfterTiling(state: DuelGameState): DuelGameState {
     turnNumber: state.turnNumber + 1,
     log: [...logs.slice(-40), `Round ${nextRound}/5 begins! ${nextPlayers[starter].name} goes first.`],
   };
+
+  return maybeDuelHandoff(nextRoundState, state.currentPlayerIndex);
 }
 
 function advanceDuelTurn(state: DuelGameState, prevPlayerIndex: 0 | 1): DuelGameState {

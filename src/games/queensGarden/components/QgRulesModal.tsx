@@ -39,15 +39,15 @@ export const QgRulesModal: React.FC<QgRulesModalProps> = ({ open, onClose }) => 
         },
         {
           title: '3. Plantar no Jardim & Pagar Custos',
-          body: 'Para plantar um hexágono (ou Expansão) de custo N (1..6), ele próprio conta como 1; os N-1 restantes são pagos descartando peças do armazém da mesma cor (símbolos distintos) ou do mesmo símbolo (cores distintas) — Curingas (🃏) substituem qualquer peça! Regra de vizinhança: um hexágono com vizinhos deve ter a Cor OU o Símbolo de pelo menos um deles, e nenhum grupo conectado de mesma Cor ou mesmo Símbolo pode ter dois hexágonos idênticos. Ao passar, você pode descartar hexágonos do armazém perdendo o valor de cada um.',
+          body: 'Para plantar um hexágono (ou Expansão) de custo N (1..6), ele próprio conta como 1; os N-1 restantes são pagos descartando peças do armazém da mesma cor (símbolos distintos) ou do mesmo símbolo (cores distintas) — Curingas (🃏) substituem qualquer peça! Regra de grupo: você pode plantar em qualquer espaço livre, desde que nenhum grupo conectado de mesma Cor ou mesmo Símbolo contenha dois hexágonos idênticos. Ao passar, você pode descartar hexágonos do armazém perdendo o valor de cada um.',
         },
         {
           title: '4. Cercar Ornamentos para Ganhar Curingas!',
-          body: 'Preencha os 6 hexágonos ao redor de uma Fonte (+1🃏), Estátua (+2🃏), Banco (+2🃏) ou Pavilhão (+3🃏) para receber Curingas imediatamente! Você também pode comprar uma Expansão em branco (-6 pts) para abrir 7 novos espaços.',
+          body: 'Preencha os 6 hexágonos ao redor de uma Fonte (+1🃏), Estátua (+2🃏), Banco (+2🃏) ou Pavilhão (+3🃏) para receber Curingas imediatamente!',
         },
         {
           title: '5. Roda da Rodada & Pontuação Final em Grupos',
-          body: 'Ao fim de cada rodada, pontue os 3 alvos da Roda (cada cor vale 1 pt por hexágono; símbolos valem 1 a 3) + 1 pt por Pavilhão (quem passou primeiro perde -1 pt e começa a próxima). Após a 4ª rodada: +1 pt por Curinga guardado, menos o valor das peças que sobrarem no armazém, MAIS cada grupo conectado de 3+ da mesma Cor ou do mesmo Símbolo soma os valores dos símbolos — com +6 de bônus para grupos completos de 6!',
+          body: 'Ao fim de cada rodada, pontue os 3 alvos da Roda (cada cor vale 1 pt por hexágono; símbolos valem 1 a 3); quem passou primeiro perde -1 pt e começa a próxima rodada. Após a 4ª rodada: +1 pt por Curinga guardado, menos o valor das peças que sobrarem no armazém, MAIS cada grupo conectado de 3+ da mesma Cor ou do mesmo Símbolo soma os valores dos símbolos — com +6 de bônus para grupos completos de 6!',
         },
       ]
     : [
@@ -61,15 +61,15 @@ export const QgRulesModal: React.FC<QgRulesModalProps> = ({ open, onClose }) => 
         },
         {
           title: '3. Plant in Your Garden & Pay Costs',
-          body: 'To place a tile (or Expansion) of cost N (1–6), it counts as 1 toward itself; pay the remaining N−1 by discarding stored tiles of the same color (different patterns) or same pattern (different colors) — Jokers (🃏) fill any gap! Adjacency rule: a hex with neighbors must share Color OR Pattern with at least one of them, and no connected group of one Color or one Pattern may hold two identical hexes. When you pass, you may discard stored hexes, losing the value of each.',
+          body: 'To place a tile (or Expansion) of cost N (1–6), it counts as 1 toward itself; pay the remaining N−1 by discarding stored tiles of the same color (different patterns) or same pattern (different colors) — Jokers (🃏) fill any gap! Group rule: you may plant on any empty space (adjacent hexes need not match), as long as no connected group of one Color or one Pattern contains two identical hexes. When you pass, you may discard stored hexes, losing the value of each.',
         },
         {
           title: '4. Surround Features for Free Jokers!',
-          body: 'Fill all 6 hexes surrounding a Fountain (+1🃏), Statue (+2🃏), Bench (+2🃏), or Pavilion (+3🃏) to immediately earn Jokers! You can also spend -6 pts to place a blank 7-hex Expansion.',
+          body: 'Fill all 6 hexes surrounding a Fountain (+1🃏), Statue (+2🃏), Bench (+2🃏), or Pavilion (+3🃏) to immediately earn Jokers!',
         },
         {
           title: '5. Rotary Wheel & Connected-Group Final Scoring',
-          body: 'After each round, score the Wheel’s 3 targets (colors 1 pt per hexagon, patterns 1 to 3) plus +1 pt per Pavilion (first to pass takes 1st Player and -1 pt). After Round 4: +1 pt per remaining Joker, minus pattern values of leftover stored items, PLUS every connected group of 3+ matching Color or matching Pattern scores the sum of its pattern values — with a +6 bonus for full 6-hex groups!',
+          body: 'After each round, score the Wheel’s 3 targets (colors 1 pt per hexagon, patterns 1 to 3); first to pass takes 1st Player and -1 pt. After Round 4: +1 pt per remaining Joker, minus pattern values of leftover stored items, PLUS every connected group of 3+ matching Color or matching Pattern scores the sum of its pattern values — with a +6 bonus for full 6-hex groups!',
         },
       ];
 

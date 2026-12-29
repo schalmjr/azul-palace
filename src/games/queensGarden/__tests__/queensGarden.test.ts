@@ -142,9 +142,9 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
     };
 
     expect(canPlaceHexAt(p0, '1,-1', 'blue', 'tree')).toBe(false); // identical!
-    expect(canPlaceHexAt(p0, '1,-1', 'lavender', 'bird')).toBe(false);  // neither color nor pattern matches!
-    expect(canPlaceHexAt(p0, '1,-1', 'blue', 'bird')).toBe(true);  // matches color!
-    expect(canPlaceHexAt(p0, '1,-1', 'lavender', 'tree')).toBe(true);   // matches pattern!
+    expect(canPlaceHexAt(p0, '1,-1', 'lavender', 'bird')).toBe(true); // non-matching neighbor is legal!
+    expect(canPlaceHexAt(p0, '1,-1', 'blue', 'bird')).toBe(true); // matches color!
+    expect(canPlaceHexAt(p0, '1,-1', 'lavender', 'tree')).toBe(true); // matches pattern!
 
     // Payment solver: blue bird (cost 2) uses s2 (blue tree) with 0 Jokers!
     const payBird = findBestPayment(p0, 'blue', 'bird', { kind: 'tile', index: 0 });
@@ -289,7 +289,7 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
     }
   });
 
-  it('needs a match with only one neighbor and never puts two identical hexagons in one group', () => {
+  it('allows non-matching neighbors and never puts two identical hexagons in one connected group', () => {
     const base = createQgGame(makeOptions({ mode: 'pass_and_play', seed: 5 }));
     const garden = (tiles: Array<[string, QgHexTile['color'], QgHexTile['pattern']]>): QgPlayer => {
       const cells = { ...base.players[0].cells };
@@ -305,7 +305,7 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
       ['0,-1', 'lavender', 'star'],
     ]);
     expect(canPlaceHexAt(mixed, '1,-1', 'blue', 'bird')).toBe(true); // matches the blue tree only
-    expect(canPlaceHexAt(mixed, '1,-1', 'green', 'flower')).toBe(false); // matches neither
+    expect(canPlaceHexAt(mixed, '1,-1', 'green', 'flower')).toBe(true); // non-matching neighbor is legal
 
     // Blue chain (1,0) - (1,-1) - (0,-1): the next blue hexagon at (-1,0) joins the whole group
     const chain = garden([
@@ -373,11 +373,11 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
     expect([preview.tiles.length, preview.expansions.length]).toEqual([1, 1]);
   });
 
-  it('lets the player turn an expansion, but only so that its hexagon fits', () => {
+  it('lets the player turn an expansion, rejecting petals that would create a duplicate in a group', () => {
     const base = createQgGame(makeOptions({ mode: 'pass_and_play', seed: 9 }));
     const [exp, ...supply] = base.supplyExpansions;
     const cells = { ...base.players[0].cells };
-    cells['1,0'] = { ...cells['1,0'], tile: { id: 'p', color: 'blue', pattern: 'star' } };
+    cells['1,0'] = { ...cells['1,0'], tile: { id: 'p', color: 'yellow', pattern: 'tree' } };
     const player: QgPlayer = {
       ...base.players[0],
       cells,
@@ -385,7 +385,7 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
     };
     const state: QgGameState = { ...base, supplyExpansions: supply, players: [player, base.players[1]] };
 
-    // Only the petal at (2,0) touches the blue star, and yellow tree doesn't match it
+    // Only the petal at (2,0) touches the identical yellow tree at (1,0), so that rotation is forbidden
     const petals = getValidExpansionPetals(player, 1, 'yellow', 'tree');
     const touching = getFlowerCoords(1).find((c) => c.q === 2 && c.r === 0)!.petalIndex;
     expect(petals).toHaveLength(5);
@@ -394,6 +394,8 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
     const place = (petalIndex: number) =>
       applyQgAction(state, { kind: 'place_expansion', expansionIndex: 0, dockIndex: 1, petalIndex });
     expect(place(touching)).toBe(state);
+    // Out-of-bounds dockIndex is safely ignored
+    expect(applyQgAction(state, { kind: 'place_expansion', expansionIndex: 0, dockIndex: 99, petalIndex: petals[0] })).toBe(state);
     for (const petalIndex of petals) {
       const spot = getFlowerCoords(1).find((c) => c.petalIndex === petalIndex && !c.isCenter)!;
       expect(place(petalIndex).players[0].cells[hexKey(spot.q, spot.r)].tile?.pattern).toBe('tree');

@@ -300,13 +300,17 @@ export const DuelPlayerBoard: React.FC<DuelPlayerBoardProps> = ({
 
                     if (isTilingCandidate && state.pendingTiling) {
                       const pts = computeDuelPlacementScore(player, gridRow, gridCol);
+                      const tilingLabel = pt
+                        ? `Colocar na linha ${gridRow + 1}, coluna ${gridCol + 1} (+${pts} pts)`
+                        : `Place on row ${gridRow + 1}, column ${gridCol + 1} (+${pts} pts)`;
                       return (
                         <button
                           key={cellIdx}
                           type="button"
                           onClick={() => onSelectTilingCol(gridCol)}
                           className="relative rounded-full ring-2 ring-amber-300 animate-pulse cursor-pointer hover:scale-110 transition-transform"
-                          title={`Place on R${gridRow + 1}C${gridCol + 1} (+${pts} pts)`}
+                          aria-label={tilingLabel}
+                          title={tilingLabel}
                         >
                           <DuelTile type={spaceType} size="xs" ghost />
                           <span className="absolute -bottom-1 -right-1 text-[8px] font-extrabold px-1 rounded-full bg-amber-400 text-slate-950">

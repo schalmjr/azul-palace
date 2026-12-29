@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
+import { useLocale } from '../i18n';
 
 interface ModalDialogProps {
   open: boolean;
@@ -23,6 +24,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
   maxWidthClass = 'max-w-xl',
   children,
 }) => {
+  const pt = useLocale() === 'pt-BR';
   const ref = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
 
@@ -38,6 +40,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
 
   // Safari fallback for closedby="any" (pointerdown + pointerup outside dialog box)
   useEffect(() => {
+    if (!open) return;
     const dlg = ref.current;
     if (!dlg || 'closedBy' in HTMLDialogElement.prototype) return;
 
@@ -63,7 +66,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
       dlg.removeEventListener('pointerdown', onDown);
       dlg.removeEventListener('pointerup', onUp);
     };
-  }, []);
+  }, [open]);
 
   if (!open) return null;
 
@@ -87,9 +90,9 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <div className="min-w-0">
-            <h1 id={titleId} className="text-lg sm:text-xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+            <h2 id={titleId} className="text-lg sm:text-xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
               {title}
-            </h1>
+            </h2>
             {subtitle && (
               <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
                 {subtitle}
@@ -99,7 +102,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={pt ? 'Fechar' : 'Close'}
             className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center text-lg font-bold transition-colors hover:bg-white/10"
             style={{ color: 'var(--text-secondary)' }}
           >

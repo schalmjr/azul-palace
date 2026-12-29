@@ -77,7 +77,7 @@ export const SintraPalaceBoard: React.FC<SintraPalaceBoardProps> = ({
                   className="text-[10px] font-bold px-1.5 py-0.5 rounded-full"
                   style={{ background: '#fbbf24', color: '#0f172a' }}
                 >
-                  1st
+                  {pt ? '1º' : '1st'}
                 </span>
               )}
             </div>

@@ -30,7 +30,10 @@ export function chooseByLookahead<S, M>(
   limit: number,
   game: LookaheadGame<S, M>
 ): M {
-  const candidates = [...scored].sort((a, b) => b.score - a.score).slice(0, limit);
+  const candidates = [...scored].sort((a, b) => b.score - a.score).slice(0, Math.max(1, limit));
+  if (candidates.length === 0) {
+    throw new Error('chooseByLookahead requires at least one candidate move');
+  }
   if (candidates.length === 1) return candidates[0].move;
 
   let best = candidates[0].move;

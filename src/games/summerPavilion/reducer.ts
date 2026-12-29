@@ -373,44 +373,47 @@ function advancePhase2Turn(state: SpGameState, prevPlayerIndex: number): SpGameS
     }
   }
   // Everyone has passed -> Phase 3 or End of Game
-  return finishRoundOrGame(state);
+  return finishRoundOrGame(state, prevPlayerIndex);
 }
 
-function finishRoundOrGame(state: SpGameState): SpGameState {
-  if (state.round >= SP_MAX_ROUNDS) {
-    // End of Game: discard any leftover corner/pool tiles to tower & compute final breakdowns
-    const extraDiscards: SpTileColor[] = [];
-    const breakdowns = state.players.map((p) => computeFinalBreakdown(state.boardSide, p));
+function finalizeSpGame(state: SpGameState): SpGameState {
+  const extraDiscards: SpTileColor[] = [];
+  const breakdowns = state.players.map((p) => computeFinalBreakdown(state.boardSide, p));
 
-    const finalPlayers = state.players.map((p, i) => {
-      extraDiscards.push(...p.cornerStorage, ...p.pool);
-      return {
-        ...p,
-        score: breakdowns[i].total,
-        pool: [],
-        cornerStorage: [],
-        passed: true,
-      };
-    });
-
-    const topScore = Math.max(...finalPlayers.map((p) => p.score));
-    const winnerIndices = finalPlayers
-      .map((p, i) => (p.score === topScore ? i : -1))
-      .filter((i) => i !== -1);
-
-    const winnerNames = winnerIndices.map((i) => finalPlayers[i].name).join(' & ');
-
+  const finalPlayers = state.players.map((p, i) => {
+    extraDiscards.push(...p.cornerStorage, ...p.pool);
     return {
-      ...state,
-      phase: 'game_over',
-      players: finalPlayers,
-      tower: [...state.tower, ...extraDiscards],
-      finalBreakdowns: breakdowns,
-      winnerIndices,
-      pendingBonusPicks: 0,
-      pendingBonusSourceIds: [],
-      log: [...state.log.slice(-40), `Game Over! Winner: ${winnerNames} (${topScore} pts).`],
+      ...p,
+      score: breakdowns[i].total,
+      pool: [],
+      cornerStorage: [],
+      passed: true,
     };
+  });
+
+  const topScore = Math.max(...finalPlayers.map((p) => p.score));
+  const winnerIndices = finalPlayers
+    .map((p, i) => (p.score === topScore ? i : -1))
+    .filter((i) => i !== -1);
+
+  const winnerNames = winnerIndices.map((i) => finalPlayers[i].name).join(' & ');
+
+  return {
+    ...state,
+    phase: 'game_over',
+    players: finalPlayers,
+    tower: [...state.tower, ...extraDiscards],
+    finalBreakdowns: breakdowns,
+    winnerIndices,
+    pendingBonusPicks: 0,
+    pendingBonusSourceIds: [],
+    log: [...state.log.slice(-40), `Game Over! Winner: ${winnerNames} (${topScore} pts).`],
+  };
+}
+
+function finishRoundOrGame(state: SpGameState, prevPlayerIndex: number): SpGameState {
+  if (state.round >= SP_MAX_ROUNDS) {
+    return finalizeSpGame(state);
   }
 
   // Phase 3: Prepare next round
@@ -427,15 +430,31 @@ function finishRoundOrGame(state: SpGameState): SpGameState {
     hasFirstPlayerToken: false,
   }));
 
+  const anyFactoryTiles = dealt.factories.some((f) => f.length > 0);
+  if (!anyFactoryTiles) {
+    const anyCarriedTiles = nextPlayers.some((p) => p.pool.length > 0);
+    if (!anyCarriedTiles) {
+      return finalizeSpGame({
+        ...state,
+        round: nextRound,
+        players: nextPlayers,
+        bag: dealt.bag,
+        tower: dealt.tower,
+        rngState: dealt.rngState,
+      });
+    }
+  }
+
+  const nextPhase: 'draft' | 'place' = anyFactoryTiles ? 'draft' : 'place';
   const nextState: SpGameState = {
     ...state,
     round: nextRound,
-    phase: 'draft',
+    phase: nextPhase,
     players: nextPlayers,
     currentPlayerIndex: state.firstPlayerIndex,
     factories: dealt.factories,
     center: [],
-    centerHasFirstPlayerToken: true,
+    centerHasFirstPlayerToken: anyFactoryTiles,
     bag: dealt.bag,
     tower: dealt.tower,
     rngState: dealt.rngState,
@@ -449,7 +468,7 @@ function finishRoundOrGame(state: SpGameState): SpGameState {
     ],
   };
 
-  return nextState;
+  return maybeHandoff(nextState, prevPlayerIndex, nextPhase);
 }
 
 /**
@@ -500,7 +519,10 @@ export function applySpPlace(state: SpGameState, move: SpPlaceMove): SpGameState
   };
 
   const players = state.players.map((p, i) => (i === pIdx ? updatedPlayer : p));
-  const nextTower = [...state.tower, ...discarded];
+  let supply = state.supply;
+  let bag = state.bag;
+  let tower = [...state.tower, ...discarded];
+  let rngState = state.rngState;
 
   const wildSuffix = move.tileColor !== wild && move.wildCount > 0 ? ` (${move.wildCount} wild)` : '';
   const bonusSuffix =
@@ -519,7 +541,17 @@ export function applySpPlace(state: SpGameState, move: SpPlaceMove): SpGameState
   };
 
   const totalBonusPicks = triggered.reduce((sum, b) => sum + b.rewardCount, 0);
-  const availableInSupply = state.supply.filter((t) => t !== null).length;
+  let availableInSupply = supply.filter((t) => t !== null).length;
+
+  // If a bonus triggers while the Supply is empty, refill from bag/tower first so the triggering player gets their pick
+  if (totalBonusPicks > 0 && availableInSupply === 0) {
+    const refilled = refillSupply(supply, bag, tower, rngState);
+    supply = refilled.supply;
+    bag = refilled.bag;
+    tower = refilled.tower;
+    rngState = refilled.rngState;
+    availableInSupply = supply.filter((t) => t !== null).length;
+  }
 
   if (totalBonusPicks > 0 && availableInSupply > 0) {
     const actualPicks = Math.min(totalBonusPicks, availableInSupply);
@@ -527,26 +559,16 @@ export function applySpPlace(state: SpGameState, move: SpPlaceMove): SpGameState
       ...state,
       phase: 'bonus_pick',
       players,
-      tower: nextTower,
+      supply,
+      bag,
+      tower,
+      rngState,
       pendingBonusPicks: actualPicks,
       pendingBonusSourceIds: triggered.map((b) => b.id),
       lastPlacement,
       turnNumber: state.turnNumber + 1,
       log: [...state.log.slice(-40), logEntry],
     };
-  }
-
-  // If bonus triggered when supply was somehow empty, try to refill before advancing
-  let supply = state.supply;
-  let bag = state.bag;
-  let tower = nextTower;
-  let rngState = state.rngState;
-  if (totalBonusPicks > 0) {
-    const refilled = refillSupply(supply, bag, tower, rngState);
-    supply = refilled.supply;
-    bag = refilled.bag;
-    tower = refilled.tower;
-    rngState = refilled.rngState;
   }
 
   const nextState: SpGameState = {
@@ -623,7 +645,7 @@ export function applySpPickBonus(state: SpGameState, supplyIndex: number): SpGam
 /**
  * Phase 2: Pass for the rest of the round.
  * Rounds 1-5: keep up to 4 tiles in corner storage (0 penalty); discard extras to tower (-1 pt each, floor 1).
- * Round 6: no next round — any kept/leftover tiles are discarded at -1 pt each (floor 1).
+ * Round 6: hold leftover tiles in cornerStorage so end-of-game scoring deducts -1 pt each alongside bonuses.
  */
 export function applySpPass(state: SpGameState, move: SpPassMove = { keepTiles: [] }): SpGameState {
   if (state.phase !== 'place') return state;
@@ -632,8 +654,10 @@ export function applySpPass(state: SpGameState, move: SpPassMove = { keepTiles: 
   if (player.passed) return state;
 
   const isFinalRound = state.round >= SP_MAX_ROUNDS;
-  const kept = isFinalRound ? [] : clampKeepTiles(player.pool, move.keepTiles, SP_MAX_CORNER_KEEP);
-  const discarded = removeTilesFromPool(player.pool, kept);
+  const kept = isFinalRound
+    ? [...player.pool]
+    : clampKeepTiles(player.pool, move.keepTiles, SP_MAX_CORNER_KEEP);
+  const discarded = isFinalRound ? [] : removeTilesFromPool(player.pool, kept);
   const penalty = discarded.length;
   const newScore = Math.max(SP_MIN_SCORE, player.score - penalty);
 

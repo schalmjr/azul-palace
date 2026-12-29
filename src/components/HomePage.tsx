@@ -215,6 +215,21 @@ export const HomePage: React.FC<HomePageProps> = ({
           aria-label={pt ? 'Edições de Azul' : 'Azul Editions'}
           className="grid grid-cols-5 gap-1 p-1 sm:gap-1.5 sm:p-1.5 rounded-2xl border"
           style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
+          onKeyDown={(e) => {
+            const ids = PLAYABLE_EDITIONS.map((ed) => ed.id as PlayableEditionId);
+            const cur = ids.indexOf(selectedEdition);
+            let nextIdx = -1;
+            if (e.key === 'ArrowRight') nextIdx = (cur + 1) % ids.length;
+            else if (e.key === 'ArrowLeft') nextIdx = (cur - 1 + ids.length) % ids.length;
+            else if (e.key === 'Home') nextIdx = 0;
+            else if (e.key === 'End') nextIdx = ids.length - 1;
+            if (nextIdx >= 0) {
+              e.preventDefault();
+              const nextId = ids[nextIdx];
+              onSelectEdition(nextId);
+              document.getElementById(`edition-tab-${nextId}`)?.focus();
+            }
+          }}
         >
           {PLAYABLE_EDITIONS.map((ed) => {
             const active = selectedEdition === ed.id;
@@ -235,6 +250,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                 role="tab"
                 id={`edition-tab-${ed.id}`}
                 aria-selected={active}
+                aria-controls={`edition-panel-${ed.id}`}
+                tabIndex={active ? 0 : -1}
                 onClick={() => onSelectEdition(ed.id as PlayableEditionId)}
                 className={`relative min-w-0 px-0.5 pt-2 pb-1.5 sm:py-2.5 rounded-xl text-center transition-all cursor-pointer flex flex-col items-center gap-0.5 ${
                   active ? 'shadow-md' : 'opacity-75 hover:opacity-100'
@@ -271,7 +288,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         {/* ACTIVE EDITION PANEL */}
         {isClassic ? (
-          <div role="tabpanel" aria-labelledby="edition-tab-classic" className="space-y-2.5">
+          <div role="tabpanel" id="edition-panel-classic" aria-labelledby="edition-tab-classic" className="space-y-2.5">
             {activeGame && activeGame.phase !== 'game_over' && (
               <button
                 type="button"
@@ -401,7 +418,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </button>
           </div>
         ) : isSintra ? (
-          <div role="tabpanel" aria-labelledby="edition-tab-sintra" className="space-y-2.5">
+          <div role="tabpanel" id="edition-panel-sintra" aria-labelledby="edition-tab-sintra" className="space-y-2.5">
             {hasActiveSintra && activeSintraGame && (
               <button
                 type="button"
@@ -471,7 +488,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </button>
           </div>
         ) : isQg ? (
-          <div role="tabpanel" aria-labelledby="edition-tab-queens_garden" className="space-y-2.5">
+          <div role="tabpanel" id="edition-panel-queens_garden" aria-labelledby="edition-tab-queens_garden" className="space-y-2.5">
             {hasActiveQg && activeQgGame && (
               <button
                 type="button"
@@ -534,7 +551,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </button>
           </div>
         ) : isDuel ? (
-          <div role="tabpanel" aria-labelledby="edition-tab-duel" className="space-y-2.5">
+          <div role="tabpanel" id="edition-panel-duel" aria-labelledby="edition-tab-duel" className="space-y-2.5">
             {hasActiveDuel && activeDuelGame && (
               <button
                 type="button"
@@ -597,7 +614,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </button>
           </div>
         ) : (
-          <div role="tabpanel" aria-labelledby="edition-tab-summer_pavilion" className="space-y-2.5">
+          <div role="tabpanel" id="edition-panel-summer_pavilion" aria-labelledby="edition-tab-summer_pavilion" className="space-y-2.5">
             {hasActiveSp && activeSpGame && (
               <button
                 type="button"
@@ -668,38 +685,29 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         )}
 
-        {/* Footer Links */}
-        <nav
-          aria-label={pt ? 'Mais opções' : 'More options'}
-          className="flex items-center justify-center flex-wrap gap-2 pt-2"
-        >
-          {[
-            [
-              pt ? '📖 Regras' : '📖 Rules',
-              isClassic
-                ? onOpenRules
-                : isSintra
-                  ? onOpenSintraRules
-                  : isQg
-                    ? onOpenQgRules
-                    : isDuel
-                      ? onOpenDuelRules
-                      : onOpenSpRules,
-            ],
-            [pt ? '💾 Salvos & Nuvem' : '💾 Saves & Sync', onOpenSaves],
-            [pt ? '🏆 Recordes' : '🏆 Records', onOpenRecords],
-          ].map(([label, fn], idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={fn as () => void}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer hover:bg-white/10"
-              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-            >
-              {label as string}
-            </button>
-          ))}
-        </nav>
+        {/* Footer Links (Classic Rules, Saves & Sync, and Records) */}
+        {isClassic && (
+          <nav
+            aria-label={pt ? 'Mais opções' : 'More options'}
+            className="flex items-center justify-center flex-wrap gap-2 pt-2"
+          >
+            {[
+              [pt ? '📖 Regras' : '📖 Rules', onOpenRules],
+              [pt ? '💾 Salvos & Nuvem' : '💾 Saves & Sync', onOpenSaves],
+              [pt ? '🏆 Recordes' : '🏆 Records', onOpenRecords],
+            ].map(([label, fn], idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={fn as () => void}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer hover:bg-white/10"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              >
+                {label as string}
+              </button>
+            ))}
+          </nav>
+        )}
       </div>
     </main>
   );

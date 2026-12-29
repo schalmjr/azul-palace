@@ -189,7 +189,10 @@ function chooseSintraMasterMove(state: SintraGameState, moves: SintraMove[]): Si
     {
       worlds: [world],
       apply: applySintraMove,
-      step: (s) => applySintraMove(s, bestHeuristicSintraMove(s)),
+      step: (s) => {
+        const move = bestHeuristicSintraMove(s);
+        return move ? applySintraMove(s, move) : s;
+      },
       done: (s) => s.phase !== 'play' || s.round !== state.round,
       value: (s) =>
         s.players.reduce(
@@ -200,8 +203,9 @@ function chooseSintraMasterMove(state: SintraGameState, moves: SintraMove[]): Si
   );
 }
 
-function bestHeuristicSintraMove(state: SintraGameState): SintraMove {
+function bestHeuristicSintraMove(state: SintraGameState): SintraMove | undefined {
   const moves = getLegalSintraMoves(state);
+  if (moves.length === 0) return undefined;
   let best = moves[0];
   let bestScore = -Infinity;
   for (const move of moves) {

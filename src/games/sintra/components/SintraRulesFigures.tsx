@@ -29,20 +29,22 @@ export const SintraGlazierFigure: React.FC = () => {
           : 'The Glazier reaches its own column and every one to the right. The faded ones on the left need a reset first.'
       }
     >
-      <div className="flex gap-1">
-        {SINTRA_STRIP_SET.map((strip, col) => (
-          <div key={strip.id} className={`flex flex-col items-center gap-1 ${col < GLAZIER_COLUMN ? 'opacity-35' : ''}`}>
-            <span className="h-8 flex items-center">{col === GLAZIER_COLUMN && <Glazier />}</span>
-            <span
-              className="flex flex-col gap-0.5 rounded-lg p-1 border"
-              style={{ background: 'var(--bg-slot)', borderColor: col < GLAZIER_COLUMN ? 'var(--border-subtle)' : 'var(--accent-primary)' }}
-            >
-              {strip.sideA.map((color, i) => (
-                <SintraPaneTile key={i} color={color} size="xs" ghost />
-              ))}
-            </span>
-          </div>
-        ))}
+      <div className="overflow-x-auto max-w-full pb-1">
+        <div className="flex gap-1 w-max mx-auto">
+          {SINTRA_STRIP_SET.map((strip, col) => (
+            <div key={strip.id} className={`flex flex-col items-center gap-1 ${col < GLAZIER_COLUMN ? 'opacity-35' : ''}`}>
+              <span className="h-8 flex items-center">{col === GLAZIER_COLUMN && <Glazier />}</span>
+              <span
+                className="flex flex-col gap-0.5 rounded-lg p-1 border"
+                style={{ background: 'var(--bg-slot)', borderColor: col < GLAZIER_COLUMN ? 'var(--border-subtle)' : 'var(--accent-primary)' }}
+              >
+                {strip.sideA.map((color, i) => (
+                  <SintraPaneTile key={i} color={color} size="xs" ghost />
+                ))}
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
     </RulesFigure>
   );
@@ -84,7 +86,7 @@ export const SintraBrokenFigure: React.FC = () => {
     <RulesFigure
       caption={pt ? 'Cada vidro quebrado avança 1 espaço. No último, pague 18 pontos e volte ao começo.' : 'Each broken pane moves you 1 space. On the last one, pay 18 points and go back to the start.'}
     >
-      <div className="grid grid-cols-10 gap-1 w-full max-w-sm">
+      <div className="grid grid-cols-5 sm:grid-cols-10 gap-1 w-full max-w-sm">
         {SINTRA_BROKEN_PENALTIES.map((penalty, i) => (
           <span
             key={i}
@@ -135,22 +137,24 @@ export const SintraCascadeFigure: React.FC = () => {
           : 'You completed the outlined column: add its value and those of the windows with glass to its right. Ones to the left do not count.'
       }
     >
-      <div className="flex gap-0.5">
-        {WINDOW_PANES.map((pane, c) => (
-          <span key={c} className="flex flex-col items-center gap-1">
-            <Window pane={pane} outlined={c === COMPLETED_COLUMN} />
-            <span
-              className="w-6 rounded-full text-center text-xs font-extrabold"
-              style={
-                counted.includes(c)
-                  ? { background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }
-                  : { color: 'var(--text-muted)' }
-              }
-            >
-              {SINTRA_WINDOW_VALUES[c]}
+      <div className="overflow-x-auto max-w-full pb-1">
+        <div className="flex gap-0.5 w-max mx-auto">
+          {WINDOW_PANES.map((pane, c) => (
+            <span key={c} className="flex flex-col items-center gap-1">
+              <Window pane={pane} outlined={c === COMPLETED_COLUMN} />
+              <span
+                className="w-6 rounded-full text-center text-xs font-extrabold"
+                style={
+                  counted.includes(c)
+                    ? { background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }
+                    : { color: 'var(--text-muted)' }
+                }
+              >
+                {SINTRA_WINDOW_VALUES[c]}
+              </span>
             </span>
-          </span>
-        ))}
+          ))}
+        </div>
       </div>
       <PointsBadge>
         {counted.map((c) => SINTRA_WINDOW_VALUES[c]).join(' + ')} = {total}

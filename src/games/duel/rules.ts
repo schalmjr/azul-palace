@@ -137,8 +137,8 @@ export function findBonusChipsToComplete(
     remaining--;
   }
 
-  // Remaining pool of all unused chips for 3-for-1 wild substitution
-  const pool = [...otherIdx, ...matchingIdx];
+  // Remaining pool of unused chips for 3-for-1 wild substitution (pop spends non-matching chips first)
+  const pool = [...matchingIdx, ...otherIdx];
   while (remaining > 0 && pool.length >= 3) {
     used.push(pool.pop()!, pool.pop()!, pool.pop()!);
     remaining--;

@@ -3,7 +3,6 @@ import { useLocale } from '../../../i18n';
 import {
   axialToPixel,
   getFlowerCoords,
-  QG_FACEDOWN_EXPANSION_COST,
   QG_FLOWER_CENTERS,
   QG_PATTERN_VALUE,
   QG_STORAGE_EXPANSION_LIMIT,
@@ -64,7 +63,6 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
   onSelectStorage,
   onPlaceTile,
   onPlaceExpansion,
-  onBuyFacedownExpansion,
   onPass,
 }) => {
   const locale = useLocale();
@@ -72,11 +70,6 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
 
   const openDocks = getOpenDocks(player);
   const usedTileSlots = player.storageTiles.length + player.jokers;
-  const canBuyFacedown =
-    interactive &&
-    openDocks.length > 0 &&
-    state.supplyExpansions.length > 0 &&
-    player.score >= QG_FACEDOWN_EXPANSION_COST;
 
   const selectedTile =
     selectedItem?.kind === 'tile' ? player.storageTiles[selectedItem.index] ?? null : null;
@@ -122,7 +115,7 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
               </strong>
               {player.hasFirstPlayerToken && (
                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950">
-                  1st
+                  {pt ? '1º' : '1st'}
                 </span>
               )}
               {player.passed && (
@@ -165,7 +158,7 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
               }}
             >
               ⏭ {pt ? 'Passar' : 'Pass'}
-              {state.firstPlayerAvailable ? ' (1st -1)' : ''}
+              {state.firstPlayerAvailable ? (pt ? ' (1º -1)' : ' (1st -1)') : ''}
             </button>
           )}
           <span
@@ -233,7 +226,7 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
         <svg
           viewBox="-195 -165 390 330"
           className="w-full max-w-[520px] h-auto select-none"
-          role="img"
+          role="group"
           aria-label={pt ? 'Tabuleiro Hexagonal do Jardim' : 'Hexagonal Garden Board'}
         >
           {/* Free expansion areas (1..6) */}
@@ -245,19 +238,12 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
               interactive && selectedItem?.kind === 'expansion' && selectedExp !== null
                 ? getValidExpansionPetals(player, dockIdx, selectedExp.color, selectedExp.pattern)
                 : [];
-            const canDropBlank = interactive && selectedItem?.kind === 'buy_facedown';
-            const clickable = petals.length > 0 || canDropBlank;
+            const clickable = petals.length > 0;
             const isCoachDock =
               coachAction?.kind === 'place_expansion' && coachAction.dockIndex === dockIdx;
 
             return (
-              <g
-                key={`dock-${dockIdx}`}
-                onClick={() => {
-                  if (canDropBlank) onBuyFacedownExpansion(dockIdx);
-                }}
-                className={canDropBlank ? 'cursor-pointer' : ''}
-              >
+              <g key={`dock-${dockIdx}`}>
                 <circle
                   cx={x}
                   cy={y}
@@ -276,7 +262,7 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
                   fontWeight="700"
                   fill={clickable ? '#fde68a' : '#94a3b8'}
                 >
-                  {canDropBlank ? (pt ? '+ Expandir' : '+ Expand') : petals.length > 0 ? '🏛️' : `${pt ? 'Área' : 'Area'} ${dockIdx}`}
+                  {petals.length > 0 ? '🏛️' : `${pt ? 'Área' : 'Area'} ${dockIdx}`}
                 </text>
                 {getFlowerCoords(dockIdx)
                   .filter((c) => petals.includes(c.petalIndex))
@@ -284,13 +270,27 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
                     const p = axialToPixel(c.q, c.r, HEX_R);
                     const isCoachPetal =
                       isCoachDock && coachAction?.kind === 'place_expansion' && coachAction.petalIndex === c.petalIndex;
+                    const activatePetal = () => {
+                      if (selectedItem?.kind === 'expansion') {
+                        onPlaceExpansion(selectedItem.index, dockIdx, c.petalIndex);
+                      }
+                    };
                     return (
                       <g
                         key={c.petalIndex}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={
+                          pt
+                            ? `Instalar expansão na área ${dockIdx}, posição ${c.petalIndex + 1}`
+                            : `Install expansion in area ${dockIdx}, petal ${c.petalIndex + 1}`
+                        }
                         className="cursor-pointer"
-                        onClick={() => {
-                          if (selectedItem?.kind === 'expansion') {
-                            onPlaceExpansion(selectedItem.index, dockIdx, c.petalIndex);
+                        onClick={activatePetal}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            activatePetal();
                           }
                         }}
                       >
@@ -370,14 +370,35 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
               );
             }
 
+            const activateHex = () => {
+              if (isLegalTileTarget && selectedItem?.kind === 'tile') {
+                onPlaceTile(selectedItem.index, cell.key);
+              }
+            };
+
             return (
               <g
                 key={cell.key}
-                onClick={() => {
-                  if (isLegalTileTarget && selectedItem?.kind === 'tile') {
-                    onPlaceTile(selectedItem.index, cell.key);
-                  }
-                }}
+                role={isLegalTileTarget ? 'button' : undefined}
+                tabIndex={isLegalTileTarget ? 0 : undefined}
+                aria-label={
+                  isLegalTileTarget
+                    ? pt
+                      ? `Plantar hexágono em ${cell.key}`
+                      : `Plant hexagon at ${cell.key}`
+                    : undefined
+                }
+                onClick={isLegalTileTarget ? activateHex : undefined}
+                onKeyDown={
+                  isLegalTileTarget
+                    ? (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          activateHex();
+                        }
+                      }
+                    : undefined
+                }
                 className={isLegalTileTarget ? 'cursor-pointer' : ''}
               >
                 <polygon
@@ -409,7 +430,7 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
         </svg>
       </div>
 
-      {/* Storage Board (12 Tiles incl. Jokers + 2 Expansions + Buy Blank Expansion -6 pts) */}
+      {/* Storage Board (12 Tiles incl. Jokers + 2 Expansions) */}
       <div
         className="rounded-xl border p-2.5 space-y-2.5"
         style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
@@ -421,27 +442,6 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
             </span>
             <QgJokerHexBadge count={player.jokers} />
           </div>
-          {canBuyFacedown && (
-            <button
-              type="button"
-              onClick={() =>
-                onSelectStorage(
-                  selectedItem?.kind === 'buy_facedown' ? null : { kind: 'buy_facedown' }
-                )
-              }
-              aria-pressed={selectedItem?.kind === 'buy_facedown'}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-all ${
-                selectedItem?.kind === 'buy_facedown' ? 'ring-2 ring-amber-400' : ''
-              }`}
-              style={{
-                background: 'var(--bg-surface-alt)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              🌿 {pt ? 'Comprar Expansão (-6 pts)' : 'Buy Blank Expansion (-6 pts)'}
-            </button>
-          )}
         </div>
 
         {/* Stored Tiles */}

@@ -149,35 +149,45 @@ export const DuelFactories: React.FC<DuelFactoriesProps> = ({
                   </span>
                 ) : (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {moonGroups.map(({ color, count }) => (
-                      <button
-                        key={color}
-                        type="button"
-                        disabled={!interactive}
-                        onClick={() =>
-                          onSelect(
-                            isMoonSelected(color)
-                              ? null
-                              : {
-                                  source: 'moon',
-                                  color,
-                                  count: getMoonAccessibleCount(state.factories, color),
-                                }
-                          )
-                        }
-                        className={`relative rounded-full p-0.5 ${interactive ? 'cursor-pointer hover:scale-105' : ''}`}
-                      >
-                        <DuelTile type={color} size="sm" selected={isMoonSelected(color)} />
-                        {count > 1 && (
-                          <span
-                            className="absolute -top-1 -right-1 text-[9px] font-extrabold rounded-full w-4 h-4 flex items-center justify-center ring-1 ring-black/60"
-                            style={{ background: '#0f172a', color: '#7dd3fc' }}
-                          >
-                            {count}
-                          </span>
-                        )}
-                      </button>
-                    ))}
+                    {moonGroups.map(({ color, count }) => {
+                      const sel = isMoonSelected(color);
+                      const colorName = pt ? DUEL_COLOR_VISUALS[color].pt : DUEL_COLOR_VISUALS[color].en;
+                      return (
+                        <button
+                          key={color}
+                          type="button"
+                          disabled={!interactive}
+                          aria-pressed={sel}
+                          aria-label={
+                            pt
+                              ? `Coletar ${colorName} da Lua Grande (${count})`
+                              : `Collect ${colorName} from Large Moon (${count})`
+                          }
+                          onClick={() =>
+                            onSelect(
+                              sel
+                                ? null
+                                : {
+                                    source: 'moon',
+                                    color,
+                                    count: getMoonAccessibleCount(state.factories, color),
+                                  }
+                            )
+                          }
+                          className={`relative rounded-full p-0.5 ${interactive ? 'cursor-pointer hover:scale-105' : ''}`}
+                        >
+                          <DuelTile type={color} size="sm" selected={sel} />
+                          {count > 1 && (
+                            <span
+                              className="absolute -top-1 -right-1 text-[9px] font-extrabold rounded-full w-4 h-4 flex items-center justify-center ring-1 ring-black/60"
+                              style={{ background: '#0f172a', color: '#7dd3fc' }}
+                            >
+                              {count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -279,6 +289,11 @@ export const DuelFactories: React.FC<DuelFactoriesProps> = ({
                       type="button"
                       disabled={!canTakeChip}
                       onClick={() => onTakeBonusChip(f.id)}
+                      aria-label={
+                        pt
+                          ? `Pegar Ficha Bônus ${DUEL_COLOR_VISUALS[f.bonusChip].pt} da Fábrica ${f.id + 1}`
+                          : `Claim ${DUEL_COLOR_VISUALS[f.bonusChip].en} Bonus Chip from Factory ${f.id + 1}`
+                      }
                       className={`flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-bold transition-transform ${
                         canTakeChip ? 'cursor-pointer hover:scale-105' : 'opacity-50 cursor-not-allowed'
                       } ${coachChip ? 'ring-2 ring-cyan-300 animate-pulse' : ''}`}
@@ -319,6 +334,7 @@ export const DuelFactories: React.FC<DuelFactoriesProps> = ({
           moonOffers.map(({ color, count }) => {
             const sel = isMoonSelected(color);
             const coach = coachAction?.kind === 'draft_moon' && coachAction.color === color;
+            const colorName = pt ? DUEL_COLOR_VISUALS[color].pt : DUEL_COLOR_VISUALS[color].en;
             return (
               <button
                 key={color}
@@ -326,6 +342,11 @@ export const DuelFactories: React.FC<DuelFactoriesProps> = ({
                 disabled={!interactive}
                 onClick={() => onSelect(sel ? null : { source: 'moon', color, count })}
                 aria-pressed={sel}
+                aria-label={
+                  pt
+                    ? `Coletar ${count} peças ${colorName} do topo das Luas`
+                    : `Collect ${count} ${colorName} tiles from Moon tops`
+                }
                 className={`flex items-center gap-1 px-2 py-1 rounded-xl border text-xs font-extrabold transition-transform ${
                   interactive ? 'cursor-pointer hover:scale-105' : 'cursor-default'
                 } ${coach && !sel ? 'ring-2 ring-cyan-300 animate-pulse' : ''}`}

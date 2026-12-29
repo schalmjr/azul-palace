@@ -99,9 +99,6 @@ import {
   type SpSavedBundle,
 } from './games/summerPavilion/storage';
 import type { SpGameState, SpNewGameOptions } from './games/summerPavilion/types';
-import { SummerPavilionApp } from './games/summerPavilion/components/SummerPavilionApp';
-import { SpSetupModal } from './games/summerPavilion/components/SpSetupModal';
-import { SpRulesModal } from './games/summerPavilion/components/SpRulesModal';
 import { createSintraGame } from './games/sintra/reducer';
 import {
   loadActiveSintraGame,
@@ -109,9 +106,6 @@ import {
   type SintraSavedBundle,
 } from './games/sintra/storage';
 import type { SintraGameState, SintraNewGameOptions } from './games/sintra/types';
-import { SintraApp } from './games/sintra/components/SintraApp';
-import { SintraSetupModal } from './games/sintra/components/SintraSetupModal';
-import { SintraRulesModal } from './games/sintra/components/SintraRulesModal';
 import { createDuelGame } from './games/duel/reducer';
 import {
   loadActiveDuelGame,
@@ -119,9 +113,6 @@ import {
   type DuelSavedBundle,
 } from './games/duel/storage';
 import type { DuelGameState, DuelNewGameOptions } from './games/duel/types';
-import { DuelApp } from './games/duel/components/DuelApp';
-import { DuelSetupModal } from './games/duel/components/DuelSetupModal';
-import { DuelRulesModal } from './games/duel/components/DuelRulesModal';
 import { createQgGame } from './games/queensGarden/reducer';
 import {
   loadActiveQgGame,
@@ -129,9 +120,43 @@ import {
   type QgSavedBundle,
 } from './games/queensGarden/storage';
 import type { QgGameState, QgNewGameOptions } from './games/queensGarden/types';
-import { QgApp } from './games/queensGarden/components/QgApp';
-import { QgSetupModal } from './games/queensGarden/components/QgSetupModal';
-import { QgRulesModal } from './games/queensGarden/components/QgRulesModal';
+
+const SummerPavilionApp = React.lazy(() =>
+  import('./games/summerPavilion/components/SummerPavilionApp').then((m) => ({ default: m.SummerPavilionApp }))
+);
+const SpSetupModal = React.lazy(() =>
+  import('./games/summerPavilion/components/SpSetupModal').then((m) => ({ default: m.SpSetupModal }))
+);
+const SpRulesModal = React.lazy(() =>
+  import('./games/summerPavilion/components/SpRulesModal').then((m) => ({ default: m.SpRulesModal }))
+);
+const SintraApp = React.lazy(() =>
+  import('./games/sintra/components/SintraApp').then((m) => ({ default: m.SintraApp }))
+);
+const SintraSetupModal = React.lazy(() =>
+  import('./games/sintra/components/SintraSetupModal').then((m) => ({ default: m.SintraSetupModal }))
+);
+const SintraRulesModal = React.lazy(() =>
+  import('./games/sintra/components/SintraRulesModal').then((m) => ({ default: m.SintraRulesModal }))
+);
+const DuelApp = React.lazy(() =>
+  import('./games/duel/components/DuelApp').then((m) => ({ default: m.DuelApp }))
+);
+const DuelSetupModal = React.lazy(() =>
+  import('./games/duel/components/DuelSetupModal').then((m) => ({ default: m.DuelSetupModal }))
+);
+const DuelRulesModal = React.lazy(() =>
+  import('./games/duel/components/DuelRulesModal').then((m) => ({ default: m.DuelRulesModal }))
+);
+const QgApp = React.lazy(() =>
+  import('./games/queensGarden/components/QgApp').then((m) => ({ default: m.QgApp }))
+);
+const QgSetupModal = React.lazy(() =>
+  import('./games/queensGarden/components/QgSetupModal').then((m) => ({ default: m.QgSetupModal }))
+);
+const QgRulesModal = React.lazy(() =>
+  import('./games/queensGarden/components/QgRulesModal').then((m) => ({ default: m.QgRulesModal }))
+);
 
 export const App: React.FC = () => {
   const locale = useLocale();
@@ -187,18 +212,25 @@ export const App: React.FC = () => {
   // These editions have no save slots, so a match in progress is only replaced after asking
   const [pendingEditionStart, setPendingEditionStart] = useState<{ start: () => void } | null>(null);
   const replaceEditionMatch = (
-    current: { phase: string; turnNumber: number } | undefined,
+    bundle: { state: { phase: string; round: number }; history: readonly unknown[] } | null | undefined,
     start: () => void
   ) => {
-    if (current && current.phase !== 'game_over' && current.turnNumber > 1) setPendingEditionStart({ start });
-    else start();
+    if (
+      bundle &&
+      bundle.state.phase !== 'game_over' &&
+      (bundle.history.length > 0 || bundle.state.round > 1)
+    ) {
+      setPendingEditionStart({ start });
+    } else {
+      start();
+    }
   };
 
   const handleStartSpGame = (options: SpNewGameOptions) => {
-    replaceEditionMatch(spBundle?.state, () => {
+    replaceEditionMatch(spBundle, () => {
       const nextState = createSummerPavilionGame(options);
       persistActiveSpGame(nextState, []);
-      setSpBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
+      setSpBundle({ version: 2, savedAt: Date.now(), state: nextState, history: [] });
       setSelectedEdition('summer_pavilion');
       saveSelectedEdition('summer_pavilion');
       setScreen('summer_pavilion');
@@ -207,14 +239,14 @@ export const App: React.FC = () => {
 
   const handleUpdateSpGame = (nextState: SpGameState, nextHistory: SpGameState[]) => {
     persistActiveSpGame(nextState, nextHistory);
-    setSpBundle({ version: 1, savedAt: Date.now(), state: nextState, history: nextHistory });
+    setSpBundle({ version: 2, savedAt: Date.now(), state: nextState, history: nextHistory });
   };
 
   const handleStartSintraGame = (options: SintraNewGameOptions) => {
-    replaceEditionMatch(sintraBundle?.state, () => {
+    replaceEditionMatch(sintraBundle, () => {
       const nextState = createSintraGame(options);
       persistActiveSintraGame(nextState, []);
-      setSintraBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
+      setSintraBundle({ version: 2, savedAt: Date.now(), state: nextState, history: [] });
       setSelectedEdition('sintra');
       saveSelectedEdition('sintra');
       setScreen('sintra');
@@ -223,14 +255,14 @@ export const App: React.FC = () => {
 
   const handleUpdateSintraGame = (nextState: SintraGameState, nextHistory: SintraGameState[]) => {
     persistActiveSintraGame(nextState, nextHistory);
-    setSintraBundle({ version: 1, savedAt: Date.now(), state: nextState, history: nextHistory });
+    setSintraBundle({ version: 2, savedAt: Date.now(), state: nextState, history: nextHistory });
   };
 
   const handleStartDuelGame = (options: DuelNewGameOptions) => {
-    replaceEditionMatch(duelBundle?.state, () => {
+    replaceEditionMatch(duelBundle, () => {
       const nextState = createDuelGame(options);
       persistActiveDuelGame(nextState, []);
-      setDuelBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
+      setDuelBundle({ version: 2, savedAt: Date.now(), state: nextState, history: [] });
       setSelectedEdition('duel');
       saveSelectedEdition('duel');
       setScreen('duel');
@@ -239,11 +271,11 @@ export const App: React.FC = () => {
 
   const handleUpdateDuelGame = (nextState: DuelGameState, nextHistory: DuelGameState[]) => {
     persistActiveDuelGame(nextState, nextHistory);
-    setDuelBundle({ version: 1, savedAt: Date.now(), state: nextState, history: nextHistory });
+    setDuelBundle({ version: 2, savedAt: Date.now(), state: nextState, history: nextHistory });
   };
 
   const handleStartQgGame = (options: QgNewGameOptions) => {
-    replaceEditionMatch(qgBundle?.state, () => {
+    replaceEditionMatch(qgBundle, () => {
       const nextState = createQgGame(options);
       persistActiveQgGame(nextState, []);
       setQgBundle({ version: 2, savedAt: Date.now(), state: nextState, history: [] });
@@ -1011,41 +1043,53 @@ export const App: React.FC = () => {
       }`}
     >
       {screen === 'summer_pavilion' && spBundle ? (
-        <SummerPavilionApp
-          state={spBundle.state}
-          history={spBundle.history}
-          onUpdateState={handleUpdateSpGame}
-          onStartNewGame={handleStartSpGame}
-          onBackHome={() => setScreen('home')}
-          onOpenSettings={() => setSettingsOpen(true)}
-        />
+        <React.Suspense fallback={null}>
+          <SummerPavilionApp
+            state={spBundle.state}
+            history={spBundle.history}
+            paused={settingsOpen || pendingEditionStart !== null}
+            onUpdateState={handleUpdateSpGame}
+            onStartNewGame={handleStartSpGame}
+            onBackHome={() => setScreen('home')}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        </React.Suspense>
       ) : screen === 'sintra' && sintraBundle ? (
-        <SintraApp
-          state={sintraBundle.state}
-          history={sintraBundle.history}
-          onUpdateState={handleUpdateSintraGame}
-          onStartNewGame={handleStartSintraGame}
-          onBackHome={() => setScreen('home')}
-          onOpenSettings={() => setSettingsOpen(true)}
-        />
+        <React.Suspense fallback={null}>
+          <SintraApp
+            state={sintraBundle.state}
+            history={sintraBundle.history}
+            paused={settingsOpen || pendingEditionStart !== null}
+            onUpdateState={handleUpdateSintraGame}
+            onStartNewGame={handleStartSintraGame}
+            onBackHome={() => setScreen('home')}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        </React.Suspense>
       ) : screen === 'duel' && duelBundle ? (
-        <DuelApp
-          state={duelBundle.state}
-          history={duelBundle.history}
-          onUpdateState={handleUpdateDuelGame}
-          onStartNewGame={handleStartDuelGame}
-          onBackHome={() => setScreen('home')}
-          onOpenSettings={() => setSettingsOpen(true)}
-        />
+        <React.Suspense fallback={null}>
+          <DuelApp
+            state={duelBundle.state}
+            history={duelBundle.history}
+            paused={settingsOpen || pendingEditionStart !== null}
+            onUpdateState={handleUpdateDuelGame}
+            onStartNewGame={handleStartDuelGame}
+            onBackHome={() => setScreen('home')}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        </React.Suspense>
       ) : screen === 'queens_garden' && qgBundle ? (
-        <QgApp
-          state={qgBundle.state}
-          history={qgBundle.history}
-          onUpdateState={handleUpdateQgGame}
-          onStartNewGame={handleStartQgGame}
-          onBackHome={() => setScreen('home')}
-          onOpenSettings={() => setSettingsOpen(true)}
-        />
+        <React.Suspense fallback={null}>
+          <QgApp
+            state={qgBundle.state}
+            history={qgBundle.history}
+            paused={settingsOpen || pendingEditionStart !== null}
+            onUpdateState={handleUpdateQgGame}
+            onStartNewGame={handleStartQgGame}
+            onBackHome={() => setScreen('home')}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        </React.Suspense>
       ) : screen === 'home' || !state || !shown ? (
         <HomePage
           selectedEdition={selectedEdition}
@@ -1646,42 +1690,60 @@ export const App: React.FC = () => {
         }}
         onNotify={notify}
       />
-      <SpSetupModal
-        open={spSetupOpen}
-        onClose={() => setSpSetupOpen(false)}
-        onStart={handleStartSpGame}
-      />
-      <SpRulesModal
-        open={spRulesOpen}
-        onClose={() => setSpRulesOpen(false)}
-      />
-      <SintraSetupModal
-        open={sintraSetupOpen}
-        onClose={() => setSintraSetupOpen(false)}
-        onStart={handleStartSintraGame}
-      />
-      <SintraRulesModal
-        open={sintraRulesOpen}
-        onClose={() => setSintraRulesOpen(false)}
-      />
-      <DuelSetupModal
-        open={duelSetupOpen}
-        onClose={() => setDuelSetupOpen(false)}
-        onStart={handleStartDuelGame}
-      />
-      <DuelRulesModal
-        open={duelRulesOpen}
-        onClose={() => setDuelRulesOpen(false)}
-      />
-      <QgSetupModal
-        open={qgSetupOpen}
-        onClose={() => setQgSetupOpen(false)}
-        onStart={handleStartQgGame}
-      />
-      <QgRulesModal
-        open={qgRulesOpen}
-        onClose={() => setQgRulesOpen(false)}
-      />
+      <React.Suspense fallback={null}>
+        {spSetupOpen && (
+          <SpSetupModal
+            open={spSetupOpen}
+            onClose={() => setSpSetupOpen(false)}
+            onStart={handleStartSpGame}
+          />
+        )}
+        {spRulesOpen && (
+          <SpRulesModal
+            open={spRulesOpen}
+            onClose={() => setSpRulesOpen(false)}
+          />
+        )}
+        {sintraSetupOpen && (
+          <SintraSetupModal
+            open={sintraSetupOpen}
+            onClose={() => setSintraSetupOpen(false)}
+            onStart={handleStartSintraGame}
+          />
+        )}
+        {sintraRulesOpen && (
+          <SintraRulesModal
+            open={sintraRulesOpen}
+            onClose={() => setSintraRulesOpen(false)}
+          />
+        )}
+        {duelSetupOpen && (
+          <DuelSetupModal
+            open={duelSetupOpen}
+            onClose={() => setDuelSetupOpen(false)}
+            onStart={handleStartDuelGame}
+          />
+        )}
+        {duelRulesOpen && (
+          <DuelRulesModal
+            open={duelRulesOpen}
+            onClose={() => setDuelRulesOpen(false)}
+          />
+        )}
+        {qgSetupOpen && (
+          <QgSetupModal
+            open={qgSetupOpen}
+            onClose={() => setQgSetupOpen(false)}
+            onStart={handleStartQgGame}
+          />
+        )}
+        {qgRulesOpen && (
+          <QgRulesModal
+            open={qgRulesOpen}
+            onClose={() => setQgRulesOpen(false)}
+          />
+        )}
+      </React.Suspense>
 
       {/* Floating Toast Notification */}
       {toast && (

@@ -54,7 +54,41 @@ const PATTERN_PT: Record<QgPattern, string> = {
 /** How far off the Apprentice's judgement of a move can be. Larger means more mistakes. */
 const APPRENTICE_NOISE = 16;
 
-function scoreQgAction(state: QgGameState, action: QgAction, difficulty: AIDifficulty): number {
+type PaymentCache = {
+  tiles: Map<number, ReturnType<typeof findBestPayment>>;
+  expansions: Map<number, ReturnType<typeof findBestPayment>>;
+};
+
+function createPaymentCache(): PaymentCache {
+  return { tiles: new Map(), expansions: new Map() };
+}
+
+function getCachedTilePayment(player: QgPlayer, tileIndex: number, cache?: PaymentCache) {
+  if (cache?.tiles.has(tileIndex)) return cache.tiles.get(tileIndex)!;
+  const tile = player.storageTiles[tileIndex];
+  const plan = tile
+    ? findBestPayment(player, tile.color, tile.pattern, { kind: 'tile', index: tileIndex })
+    : null;
+  cache?.tiles.set(tileIndex, plan);
+  return plan;
+}
+
+function getCachedExpansionPayment(player: QgPlayer, expansionIndex: number, cache?: PaymentCache) {
+  if (cache?.expansions.has(expansionIndex)) return cache.expansions.get(expansionIndex)!;
+  const exp = player.storageExpansions[expansionIndex];
+  const plan = exp
+    ? findBestPayment(player, exp.color, exp.pattern, { kind: 'expansion', index: expansionIndex })
+    : null;
+  cache?.expansions.set(expansionIndex, plan);
+  return plan;
+}
+
+function scoreQgAction(
+  state: QgGameState,
+  action: QgAction,
+  difficulty: AIDifficulty,
+  cache?: PaymentCache
+): number {
   const player = state.players[state.currentPlayerIndex];
   const curWheel = QG_ROUND_WHEEL[state.round] ?? [];
 
@@ -86,10 +120,7 @@ function scoreQgAction(state: QgGameState, action: QgAction, difficulty: AIDiffi
     const tile = player.storageTiles[action.tileIndex];
     const cell = player.cells[action.targetKey];
     if (!tile || !cell) return -99;
-    const payment = findBestPayment(player, tile.color, tile.pattern, {
-      kind: 'tile',
-      index: action.tileIndex,
-    });
+    const payment = getCachedTilePayment(player, action.tileIndex, cache);
     if (!payment) return -99;
 
     const val = QG_PATTERN_VALUE[tile.pattern];
@@ -101,13 +132,15 @@ function scoreQgAction(state: QgGameState, action: QgAction, difficulty: AIDiffi
       if (w.kind === 'pattern' && w.pattern === tile.pattern) score += w.pointsPerHex * 1.6;
     }
 
-    // Reward building connected groups + encircling garden features for free Jokers!
+    // Reward building connected groups (actual color/pattern matches) + encircling garden features for free Jokers!
     let matchingNeighbors = 0;
     let adjacentFeatures = 0;
     for (const nb of getHexNeighbors(cell.q, cell.r)) {
       const nbCell = player.cells[nb.key];
       if (!nbCell) continue;
-      if (nbCell.tile) matchingNeighbors++;
+      if (nbCell.tile && (nbCell.tile.color === tile.color || nbCell.tile.pattern === tile.pattern)) {
+        matchingNeighbors++;
+      }
       if (nbCell.feature && !nbCell.featureScored) {
         adjacentFeatures++;
         // Check if this completes the ring of 6!
@@ -117,7 +150,7 @@ function scoreQgAction(state: QgGameState, action: QgAction, difficulty: AIDiffi
         if (filledAround === 6) score += 8.5;
       }
     }
-    score += matchingNeighbors * (difficulty === 'apprentice' ? 1.5 : 3.2) + adjacentFeatures * 1.1;
+    score += matchingNeighbors * (difficulty === 'apprentice' ? 1.5 : 3.4) + adjacentFeatures * 1.1;
 
     // Round 4 urgency: placing avoids negative leftover penalty!
     if (state.round === 4) score += val * 1.2 + payment.tileIndices.length * 1.8;
@@ -128,20 +161,14 @@ function scoreQgAction(state: QgGameState, action: QgAction, difficulty: AIDiffi
   if (action.kind === 'place_expansion') {
     const exp = player.storageExpansions[action.expansionIndex];
     if (!exp) return -99;
-    const payment = findBestPayment(player, exp.color, exp.pattern, {
-      kind: 'expansion',
-      index: action.expansionIndex,
-    });
+    const payment = getCachedExpansionPayment(player, action.expansionIndex, cache);
     if (!payment) return -99;
     const val = QG_PATTERN_VALUE[exp.pattern];
-    // Pavilions give +1 pt every remaining round + 5 new empty hexes + 1 free printed hex!
-    const roundsLeft = 5 - state.round;
-    return 8.0 + val * 1.6 + roundsLeft * 1.8 - payment.jokersUsed * 2.4;
+    // Pavilions unlock 5 new empty hexes + 1 printed hex + +3 Jokers when surrounded!
+    return 8.0 + val * 1.6 - payment.jokersUsed * 2.4;
   }
 
-  // buy_facedown_expansion (-6 pts) -> rarely worth it unless board is almost full
-  const openEmpty = Object.values(player.cells).filter((c) => !c.feature && c.tile === null).length;
-  return openEmpty <= 3 && state.round <= 3 ? 3.5 : -8.0;
+  return -8.0;
 }
 
 /** Rough worth of a player's position between rounds: points if the match ended now, plus useful storage. */
@@ -159,12 +186,14 @@ function valueQgPlayer(state: QgGameState, player: QgPlayer): number {
   );
 }
 
-function bestHeuristicQgAction(state: QgGameState): QgAction {
+function bestHeuristicQgAction(state: QgGameState): QgAction | undefined {
   const actions = getLegalQgActions(state);
+  if (actions.length === 0) return undefined;
+  const cache = createPaymentCache();
   let best = actions[0];
   let bestScore = -Infinity;
   for (const action of actions) {
-    const s = scoreQgAction(state, action, 'master');
+    const s = scoreQgAction(state, action, 'master', cache);
     if (s > bestScore) {
       bestScore = s;
       best = action;
@@ -187,14 +216,18 @@ function chooseQgMasterAction(state: QgGameState, actions: QgAction[]): QgAction
     roundStack: stack.items,
     rngState: stack.rngState,
   };
+  const cache = createPaymentCache();
   return chooseByLookahead(
-    actions.map((move) => ({ move, score: scoreQgAction(state, move, 'master') })),
+    actions.map((move) => ({ move, score: scoreQgAction(state, move, 'master', cache) })),
     10,
     {
       worlds: [world],
       heuristicWeight: 0.3,
       apply: applyQgAction,
-      step: (s) => applyQgAction(s, bestHeuristicQgAction(s)),
+      step: (s) => {
+        const move = bestHeuristicQgAction(s);
+        return move ? applyQgAction(s, move) : s;
+      },
       done: (s) => s.phase === 'game_over' || s.round !== state.round,
       value: (s) =>
         s.players.reduce((sum, p, i) => sum + (i === me ? 1 : -1 / others) * valueQgPlayer(s, p), 0),
@@ -207,11 +240,12 @@ export function chooseQgAIAction(state: QgGameState, difficulty: AIDifficulty): 
   if (actions.length <= 1) return actions[0];
   if (difficulty === 'master') return chooseQgMasterAction(state, actions);
 
+  const cache = createPaymentCache();
   let best = actions[0];
   let bestScore = -Infinity;
 
   for (let i = 0; i < actions.length; i++) {
-    let s = scoreQgAction(state, actions[i], difficulty);
+    let s = scoreQgAction(state, actions[i], difficulty, cache);
     if (difficulty === 'apprentice') {
       const jitter = (((state.rngState ^ ((i + 1) * 2654435761)) >>> 0) % 100) / 100;
       s += jitter * APPRENTICE_NOISE;

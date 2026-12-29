@@ -90,7 +90,7 @@ export const SpPavilionBoard: React.FC<SpPavilionBoardProps> = ({
       <svg
         viewBox={`0 0 ${BOARD_VIEWBOX_SIZE} ${BOARD_VIEWBOX_SIZE}`}
         className="w-full h-auto block drop-shadow-lg"
-        role="img"
+        role="group"
         aria-label={
           pt
             ? `Tabuleiro Pavilhão de Verão de ${player.name}`
@@ -263,9 +263,19 @@ export const SpPavilionBoard: React.FC<SpPavilionBoardProps> = ({
                     tabIndex={isLegal ? 0 : undefined}
                     aria-label={
                       isLegal
-                        ? pt
-                          ? `Colocar na estrela ${starId}, espaço ${cost}`
-                          : `Place on ${starId} star, space ${cost}`
+                        ? (() => {
+                            const starLabel =
+                              starId === 'center'
+                                ? pt
+                                  ? 'central'
+                                  : 'center'
+                                : pt
+                                  ? SP_COLOR_VISUALS[starId].pt
+                                  : SP_COLOR_VISUALS[starId].en;
+                            return pt
+                              ? `Colocar na estrela ${starLabel}, espaço ${cost}`
+                              : `Place on ${starLabel} star, space ${cost}`;
+                          })()
                         : undefined
                     }
                     onKeyDown={

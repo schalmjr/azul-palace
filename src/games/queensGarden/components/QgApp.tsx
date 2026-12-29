@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { soundFx } from '../../../engine/sound';
-import { toggleLocale, useLocale } from '../../../i18n';
+import { useLocale } from '../../../i18n';
 import { chooseQgAIAction, getQgCoachAdvice } from '../ai';
 import {
   applyQgAction,
@@ -19,6 +19,7 @@ import { QgSetupModal } from './QgSetupModal';
 interface QgAppProps {
   state: QgGameState;
   history: QgGameState[];
+  paused?: boolean;
   onUpdateState: (nextState: QgGameState, nextHistory: QgGameState[]) => void;
   onStartNewGame: (options: QgNewGameOptions) => void;
   onBackHome: () => void;
@@ -28,6 +29,7 @@ interface QgAppProps {
 export const QgApp: React.FC<QgAppProps> = ({
   state,
   history,
+  paused = false,
   onUpdateState,
   onStartNewGame,
   onBackHome,
@@ -64,8 +66,9 @@ export const QgApp: React.FC<QgAppProps> = ({
     }
   }, [state.phase]);
 
-  // AI turn runner
+  // AI turn runner (pauses while any modal is open)
   useEffect(() => {
+    if (paused || setupOpen || rulesOpen || finalModalOpen) return;
     if (state.phase !== 'play') return;
     if (!currentPlayer.isAI) return;
 
@@ -81,12 +84,12 @@ export const QgApp: React.FC<QgAppProps> = ({
     }, 620);
 
     return () => window.clearTimeout(timer);
-  }, [state, currentPlayer, history, onUpdateState]);
+  }, [state, currentPlayer, history, onUpdateState, paused, setupOpen, rulesOpen, finalModalOpen]);
 
   const coachAdvice = useMemo(() => {
-    if (!state.coachEnabled || !isHumanTurn || state.phase !== 'play') return null;
+    if (!showCoachMove || !state.coachEnabled || !isHumanTurn || state.phase !== 'play') return null;
     return getQgCoachAdvice(state);
-  }, [state, isHumanTurn]);
+  }, [showCoachMove, state, isHumanTurn]);
 
   const commitState = (next: QgGameState) => {
     if (next === state) return;
@@ -155,9 +158,9 @@ export const QgApp: React.FC<QgAppProps> = ({
               ← {pt ? 'Início' : 'Home'}
             </button>
             <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-display font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+              <h1 className="text-xs sm:text-sm font-display font-bold truncate" style={{ color: 'var(--text-primary)' }}>
                 🌿 {pt ? 'Jardim da Rainha' : "Queen's Garden"}
-              </div>
+              </h1>
               <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
                 {pt ? `Rodada ${state.round}/4 · ${state.players.length} Jogadores` : `Round ${state.round}/4 · ${state.players.length} Players`}
               </div>
@@ -208,17 +211,9 @@ export const QgApp: React.FC<QgAppProps> = ({
               onClick={onOpenSettings}
               className="px-2 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs border cursor-pointer hover:bg-white/10"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-              aria-label={pt ? 'Temas e Som' : 'Themes and Audio'}
+              aria-label={pt ? 'Configurações' : 'Settings'}
             >
               🎨
-            </button>
-            <button
-              type="button"
-              onClick={toggleLocale}
-              className="px-2 py-1 sm:py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer hover:bg-white/10"
-              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-            >
-              {pt ? 'PT' : 'EN'}
             </button>
           </div>
         </div>

@@ -365,28 +365,38 @@ describe('Azul: Summer Pavilion — Passing, Monochrome B-Side & End-Game Scorin
     expect(countTotalSpTiles(round2)).toBe(countTotalSpTiles(state));
   });
 
-  it('supports Monochrome B-side rules including duplicate single-color stars and final scoring', () => {
+  it('supports Monochrome B-side rules enforcing 1-to-1 unique stars (6 colors + 1 multicolor) and final scoring', () => {
     const stars = createEmptyStars();
     // Empty monochrome star accepts all 6 colors
-    expect(getAllowedColorsForStar('monochrome', 'purple', stars.purple)).toHaveLength(6);
+    expect(getAllowedColorsForStar('monochrome', 'purple', stars.purple, stars)).toHaveLength(6);
 
     // 1 tile placed (red) -> still accepts all 6 (can become red OR multicolor)
     stars.purple[0] = 'red';
-    expect(getAllowedColorsForStar('monochrome', 'purple', stars.purple)).toHaveLength(6);
+    expect(getAllowedColorsForStar('monochrome', 'purple', stars.purple, stars)).toHaveLength(6);
 
     // 2nd tile also red -> locked to single-color red!
     stars.purple[1] = 'red';
-    expect(getAllowedColorsForStar('monochrome', 'purple', stars.purple)).toEqual(['red']);
+    expect(getAllowedColorsForStar('monochrome', 'purple', stars.purple, stars)).toEqual(['red']);
 
     // Different 2nd tile on green star -> locked to multicolor (remaining 4 colors)!
     stars.green[0] = 'blue';
     stars.green[1] = 'orange';
-    expect(getAllowedColorsForStar('monochrome', 'green', stars.green)).toEqual(['purple', 'green', 'yellow', 'red']);
+    expect(getAllowedColorsForStar('monochrome', 'green', stars.green, stars)).toEqual([
+      'purple',
+      'green',
+      'yellow',
+      'red',
+    ]);
 
-    // Two completed purple stars + 1 multicolor star + all seven 1s
+    // Because `purple` is already committed to red AND `green` is committed to multicolor,
+    // a third star (`blue`) with 1 red tile cannot become a second red OR second multicolor star!
+    stars.blue[0] = 'yellow';
+    expect(getAllowedColorsForStar('monochrome', 'blue', stars.blue, stars)).toEqual(['yellow']);
+
+    // Completed purple star + completed green star + 1 multicolor star + all seven 1s
     const fullStars = createEmptyStars();
     fullStars.purple = ['purple', 'purple', 'purple', 'purple', 'purple', 'purple'];
-    fullStars.green = ['purple', 'purple', 'purple', 'purple', 'purple', 'purple'];
+    fullStars.green = ['green', 'green', 'green', 'green', 'green', 'green'];
     fullStars.center = [...SP_TILE_COLORS];
     // Cover the "1" space on all remaining stars
     for (const starId of SP_OUTER_STARS) {
@@ -407,14 +417,14 @@ describe('Azul: Summer Pavilion — Passing, Monochrome B-Side & End-Game Scorin
       pool: [],
     });
 
-    // 50 + 20 (purple) + 20 (second purple!) + 12 (multicolor) + 4 (all 1s) - 2 (unused corner tiles) = 104
+    // 50 + 20 (purple) + 18 (green) + 12 (multicolor) + 4 (all 1s) - 2 (unused corner tiles) = 102
     expect(breakdown.completedStars).toHaveLength(3);
     expect(breakdown.completedStars.reduce((s, c) => s + c.points, 0)).toBe(
-      SP_STAR_COMPLETE_BONUS.purple * 2 + SP_STAR_COMPLETE_BONUS.multicolor
+      SP_STAR_COMPLETE_BONUS.purple + SP_STAR_COMPLETE_BONUS.green + SP_STAR_COMPLETE_BONUS.multicolor
     );
     expect(breakdown.completedNumbers).toEqual([{ value: 1, points: 4 }]);
     expect(breakdown.unusedCornerPenalty).toBe(2);
-    expect(breakdown.total).toBe(104);
+    expect(breakdown.total).toBe(102);
   });
 });
 

@@ -169,7 +169,7 @@ export const DuelDomeMarket: React.FC<DuelDomeMarketProps> = ({
               : 'Final Round (5/5) — all 9 Dome-Plates are already installed!'}
           </div>
         ) : (
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {state.domeMarket.map((plate, idx) => {
               const isSelectedSetup = interactiveSetup && selectedSetupMarketIndex === idx;
               const isCoach = coachAction?.kind === 'claim_dome_market' && coachAction.marketIndex === idx;

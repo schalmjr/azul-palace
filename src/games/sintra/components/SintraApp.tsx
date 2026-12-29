@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { soundFx } from '../../../engine/sound';
-import { toggleLocale, useLocale } from '../../../i18n';
+import { useLocale } from '../../../i18n';
 import { chooseSintraAIMove, getSintraCoachAdvice } from '../ai';
 import {
   applySintraMove,
@@ -22,6 +22,7 @@ import { SintraSetupModal } from './SintraSetupModal';
 interface SintraAppProps {
   state: SintraGameState;
   history: SintraGameState[];
+  paused?: boolean;
   onUpdateState: (nextState: SintraGameState, nextHistory: SintraGameState[]) => void;
   onStartNewGame: (options: SintraNewGameOptions) => void;
   onBackHome: () => void;
@@ -31,6 +32,7 @@ interface SintraAppProps {
 export const SintraApp: React.FC<SintraAppProps> = ({
   state,
   history,
+  paused = false,
   onUpdateState,
   onStartNewGame,
   onBackHome,
@@ -68,8 +70,9 @@ export const SintraApp: React.FC<SintraAppProps> = ({
     }
   }, [state.phase]);
 
-  // AI turn runner
+  // AI turn runner (pauses while any modal is open)
   useEffect(() => {
+    if (paused || setupOpen || rulesOpen || finalModalOpen) return;
     if (state.phase !== 'play') return;
     if (!currentPlayer.isAI) return;
 
@@ -91,12 +94,12 @@ export const SintraApp: React.FC<SintraAppProps> = ({
     }, 620);
 
     return () => window.clearTimeout(timer);
-  }, [state, currentPlayer, history, onUpdateState]);
+  }, [state, currentPlayer, history, onUpdateState, paused, setupOpen, rulesOpen, finalModalOpen]);
 
   const coachAdvice = useMemo(() => {
-    if (!state.coachEnabled || !isHumanTurn || state.phase !== 'play') return null;
+    if (!showCoachMove || !state.coachEnabled || !isHumanTurn || state.phase !== 'play') return null;
     return getSintraCoachAdvice(state);
-  }, [state, isHumanTurn]);
+  }, [showCoachMove, state, isHumanTurn]);
 
   const commitState = (next: SintraGameState) => {
     if (next === state) return;
@@ -169,9 +172,9 @@ export const SintraApp: React.FC<SintraAppProps> = ({
               ← {pt ? 'Início' : 'Home'}
             </button>
             <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-display font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+              <h1 className="text-xs sm:text-sm font-display font-bold truncate" style={{ color: 'var(--text-primary)' }}>
                 🪟 {pt ? 'Vitrais de Sintra' : 'Stained Glass of Sintra'}
-              </div>
+              </h1>
               <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
                 {pt ? `Rodada ${state.round}/6` : `Round ${state.round}/6`} ·{' '}
                 {state.boardSide === 'A'
@@ -229,17 +232,9 @@ export const SintraApp: React.FC<SintraAppProps> = ({
               onClick={onOpenSettings}
               className="px-2 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs border cursor-pointer hover:bg-white/10"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-              aria-label={pt ? 'Temas e Som' : 'Themes and Audio'}
+              aria-label={pt ? 'Configurações' : 'Settings'}
             >
               🎨
-            </button>
-            <button
-              type="button"
-              onClick={toggleLocale}
-              className="px-2 py-1 sm:py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer hover:bg-white/10"
-              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-            >
-              {pt ? 'PT' : 'EN'}
             </button>
           </div>
         </div>

@@ -273,9 +273,12 @@ function evaluatePlacement(state: SpGameState, player: SpPlayer, move: SpPlaceMo
   const filledBefore = slots.filter((t) => t !== null).length;
   const filledAfter = filledBefore + 1;
   const mode = getStarMode(state.boardSide, move.starId, slots);
+  const firstColor = slots.find((t) => t !== null);
   const effectiveStarBonus =
     mode === 'open'
-      ? SP_STAR_COMPLETE_BONUS[move.tileColor]
+      ? firstColor && firstColor !== move.tileColor
+        ? SP_STAR_COMPLETE_BONUS.multicolor
+        : SP_STAR_COMPLETE_BONUS[move.tileColor]
       : SP_STAR_COMPLETE_BONUS[mode];
 
   if (filledAfter === 6) {
@@ -377,9 +380,16 @@ export function chooseSpAIPlaceOrPass(
   }
 
   if (difficulty === 'master') {
-    // Passing early is always weighed too, so tiles can be saved for the next round
+    // Passing early is weighed on a comparable scale to placements so Master can save next-round wilds
+    const keepTiles = chooseBestKeepTiles(state, player);
+    const nextWild = getNextRoundWildColor(state.round);
+    const passHeuristic =
+      state.round < SP_MAX_ROUNDS
+        ? keepTiles.reduce((sum, c) => sum + (c === nextWild ? 3.5 : 1.5), 0) -
+          Math.max(0, player.pool.length - keepTiles.length) * 3.0
+        : -player.pool.length * 3.0;
     const candidates = scored.sort((a, b) => b.score - a.score).slice(0, 8);
-    candidates.push({ move: { kind: 'pass', move: { keepTiles: chooseBestKeepTiles(state, player) } }, score: 0 });
+    candidates.push({ move: { kind: 'pass', move: { keepTiles } }, score: passHeuristic });
     return chooseSpMasterMove(state, candidates, candidates.length);
   }
 
@@ -421,13 +431,16 @@ export function chooseSpAIBonusPick(state: SpGameState, difficulty: SpThinking):
     const testCounts = { ...poolCounts, [tile]: poolCounts[tile] + 1 };
     for (const starId of SP_ALL_STARS) {
       const slots = player.stars[starId];
-      const allowed = getAllowedColorsForStar(state.boardSide, starId, slots);
+      const allowed = getAllowedColorsForStar(state.boardSide, starId, slots, player.stars);
       if (!allowed.includes(tile) && tile !== wild) continue;
       for (let s = 0; s < 6; s++) {
         if (slots[s] !== null) continue;
         const cost = getSpaceCost(state.boardSide, starId, s);
-        const totalAvail = tile === wild ? testCounts[wild] : testCounts[tile] + testCounts[wild];
-        if (totalAvail === cost) {
+        const unlocks =
+          tile === wild
+            ? allowed.some((c) => (c === wild ? testCounts[wild] === cost : poolCounts[c] >= 1 && testCounts[c] + testCounts[wild] === cost))
+            : testCounts[tile] + testCounts[wild] === cost;
+        if (unlocks) {
           score += 2.8;
           break;
         }

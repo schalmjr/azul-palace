@@ -103,12 +103,6 @@ export const QgDisplayArea: React.FC<QgDisplayAreaProps> = ({
                       : ''}
                 </span>
               ))}
-              <span
-                className="text-[10px] font-semibold px-2 py-0.5 rounded-full border"
-                style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-              >
-                🏛️ +1
-              </span>
             </div>
           </div>
 

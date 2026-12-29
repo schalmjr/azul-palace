@@ -116,7 +116,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
               ? 'O jogo termina ao final da rodada em que qualquer jogador completar pelo menos 1 linha horizontal de 5 azulejos na Parede:'
               : 'The game ends after any round in which at least one player completes a full horizontal row of 5 tiles on their Wall:'}
           </p>
-          <div className="grid grid-cols-3 gap-2 text-center text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center text-xs">
             <div className="p-2.5 rounded-xl border" style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}>
               <BonusExample kind="row" />
               <div className="text-lg font-display font-bold" style={{ color: 'var(--accent-primary)' }}>+2</div>

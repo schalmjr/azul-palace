@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { soundFx } from '../../../engine/sound';
-import { toggleLocale, useLocale } from '../../../i18n';
+import { useLocale } from '../../../i18n';
 import { chooseDuelAIAction, chooseDuelAISetupDome, getDuelCoachAdvice } from '../ai';
 import {
   applyDuelAction,
@@ -29,6 +29,7 @@ import { DUEL_COLOR_VISUALS, DuelTile } from './DuelTile';
 interface DuelAppProps {
   state: DuelGameState;
   history: DuelGameState[];
+  paused?: boolean;
   onUpdateState: (nextState: DuelGameState, nextHistory: DuelGameState[]) => void;
   onStartNewGame: (options: DuelNewGameOptions) => void;
   onBackHome: () => void;
@@ -38,6 +39,7 @@ interface DuelAppProps {
 export const DuelApp: React.FC<DuelAppProps> = ({
   state,
   history,
+  paused = false,
   onUpdateState,
   onStartNewGame,
   onBackHome,
@@ -79,8 +81,9 @@ export const DuelApp: React.FC<DuelAppProps> = ({
     }
   }, [state.phase]);
 
-  // AI turn runner (handles setup_dome + play!)
+  // AI turn runner (handles setup_dome + play; pauses while any modal is open)
   useEffect(() => {
+    if (paused || setupOpen || rulesOpen || finalModalOpen) return;
     if (state.phase === 'game_over' || state.phase === 'handoff') return;
     if (!currentPlayer.isAI) return;
 
@@ -102,12 +105,12 @@ export const DuelApp: React.FC<DuelAppProps> = ({
     }, 620);
 
     return () => window.clearTimeout(timer);
-  }, [state, currentPlayer, history, onUpdateState]);
+  }, [state, currentPlayer, history, onUpdateState, paused, setupOpen, rulesOpen, finalModalOpen]);
 
   const coachAdvice = useMemo(() => {
-    if (!state.coachEnabled || !isHumanTurn || state.phase !== 'play') return null;
+    if (!showCoachMove || !state.coachEnabled || !isHumanTurn || state.phase !== 'play') return null;
     return getDuelCoachAdvice(state);
-  }, [state, isHumanTurn]);
+  }, [showCoachMove, state, isHumanTurn]);
 
   const commitState = (next: DuelGameState) => {
     if (next === state) return;
@@ -248,9 +251,9 @@ export const DuelApp: React.FC<DuelAppProps> = ({
               ← {pt ? 'Início' : 'Home'}
             </button>
             <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-display font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+              <h1 className="text-xs sm:text-sm font-display font-bold truncate" style={{ color: 'var(--text-primary)' }}>
                 🌙 {pt ? 'Azul Duelo' : 'Azul Duel'}
-              </div>
+              </h1>
               <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
                 {state.phase === 'setup_dome'
                   ? pt
@@ -307,17 +310,9 @@ export const DuelApp: React.FC<DuelAppProps> = ({
               onClick={onOpenSettings}
               className="px-2 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs border cursor-pointer hover:bg-white/10"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-              aria-label={pt ? 'Temas e Som' : 'Themes and Audio'}
+              aria-label={pt ? 'Configurações' : 'Settings'}
             >
               🎨
-            </button>
-            <button
-              type="button"
-              onClick={toggleLocale}
-              className="px-2 py-1 sm:py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer hover:bg-white/10"
-              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-            >
-              {pt ? 'PT' : 'EN'}
             </button>
           </div>
         </div>

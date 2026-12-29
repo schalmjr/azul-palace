@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { soundFx } from '../../../engine/sound';
-import { toggleLocale, useLocale } from '../../../i18n';
+import { useLocale } from '../../../i18n';
 import { getSpaceCost, getWildColorForRound, SP_MAX_CORNER_KEEP, SP_MAX_ROUNDS, SP_TILE_COLORS } from '../board';
 import {
   chooseBestKeepTiles,
@@ -39,6 +39,7 @@ import { SpSetupModal } from './SpSetupModal';
 interface SummerPavilionAppProps {
   state: SpGameState;
   history: SpGameState[];
+  paused?: boolean;
   onUpdateState: (nextState: SpGameState, nextHistory: SpGameState[]) => void;
   onStartNewGame: (options: SpNewGameOptions) => void;
   onBackHome: () => void;
@@ -48,6 +49,7 @@ interface SummerPavilionAppProps {
 export const SummerPavilionApp: React.FC<SummerPavilionAppProps> = ({
   state,
   history,
+  paused = false,
   onUpdateState,
   onStartNewGame,
   onBackHome,
@@ -99,8 +101,9 @@ export const SummerPavilionApp: React.FC<SummerPavilionAppProps> = ({
     }
   }, [state.phase]);
 
-  // AI turn runner
+  // AI turn runner (pauses while any modal is open)
   useEffect(() => {
+    if (paused || setupOpen || rulesOpen || finalModalOpen) return;
     if (state.phase === 'game_over' || state.phase === 'handoff') return;
     if (!currentPlayer.isAI) return;
 
@@ -133,7 +136,7 @@ export const SummerPavilionApp: React.FC<SummerPavilionAppProps> = ({
     }, delay);
 
     return () => window.clearTimeout(timer);
-  }, [state, currentPlayer, history, onUpdateState]);
+  }, [state, currentPlayer, history, onUpdateState, paused, setupOpen, rulesOpen, finalModalOpen]);
 
   const legalPlacements = useMemo(() => {
     if (!isHumanTurn || state.phase !== 'place' || state.currentPlayerIndex !== primaryIndex) {
@@ -333,20 +336,11 @@ export const SummerPavilionApp: React.FC<SummerPavilionAppProps> = ({
             <button
               type="button"
               onClick={onOpenSettings}
-              aria-label={pt ? 'Temas e Som' : 'Themes & Audio'}
+              aria-label={pt ? 'Configurações' : 'Settings'}
               className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer hover:bg-white/10"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
             >
               🎨
-            </button>
-            <button
-              type="button"
-              onClick={toggleLocale}
-              aria-label="Toggle language"
-              className="px-2 py-1.5 rounded-xl text-xs font-bold border cursor-pointer hover:bg-white/10"
-              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-            >
-              {pt ? 'PT' : 'EN'}
             </button>
           </div>
         </div>

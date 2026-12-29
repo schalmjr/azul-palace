@@ -15,6 +15,7 @@ import {
   QG_STARTING_JOKERS,
   QG_STARTING_SCORE,
   QG_STORAGE_TILE_LIMIT,
+  QG_UNLOCKABLE_DOCKS,
 } from './hex';
 import {
   canPlaceHexAt,
@@ -521,7 +522,13 @@ export function applyQgAction(state: QgGameState, action: QgAction): QgGameState
   // C1) Place a Face-Up Garden Expansion from Storage
   if (action.kind === 'place_expansion') {
     const exp = player.storageExpansions[action.expansionIndex];
-    if (!exp || player.unlockedDocks.includes(action.dockIndex)) return state;
+    if (
+      !exp ||
+      !QG_UNLOCKABLE_DOCKS.includes(action.dockIndex) ||
+      player.unlockedDocks.includes(action.dockIndex)
+    ) {
+      return state;
+    }
     const petalIndex =
       action.petalIndex ?? findBestExpansionPetal(player, action.dockIndex, exp.color, exp.pattern);
     if (petalIndex === null) return state;
@@ -582,11 +589,12 @@ export function applyQgAction(state: QgGameState, action: QgAction): QgGameState
     );
   }
 
-  // C2) Buy a Face-Down Expansion from Supply for -6 pts (7 blank empty hexes!)
+  // C2) Buy a Face-Down Expansion from Supply for -6 pts (7 blank empty hexes)
   if (action.kind === 'buy_facedown_expansion') {
     if (
       state.supplyExpansions.length === 0 ||
       player.score < QG_FACEDOWN_EXPANSION_COST ||
+      !QG_UNLOCKABLE_DOCKS.includes(action.dockIndex) ||
       player.unlockedDocks.includes(action.dockIndex)
     ) {
       return state;

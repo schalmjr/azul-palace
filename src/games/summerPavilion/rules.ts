@@ -135,10 +135,50 @@ export function previewDraftOutcome(
  * - 2+ tiles placed of the SAME color C: single-color star -> accepts ONLY C.
  * - 2+ tiles placed of DIFFERENT colors: multicolor star -> accepts any color not yet present in this star.
  */
+type SpStarType = SpTileColor | 'multicolor';
+const SP_STAR_TYPES: readonly SpStarType[] = [...SP_TILE_COLORS, 'multicolor'];
+
+/** Which of the 7 star types (6 single colors + 1 multicolor) a monochrome star can still become. */
+function possibleMonochromeTypes(slots: readonly (SpTileColor | null)[]): SpStarType[] {
+  const placed = slots.filter((t): t is SpTileColor => t !== null);
+  if (placed.length === 0) return [...SP_STAR_TYPES];
+  const distinct = new Set(placed);
+  if (placed.length === 1) return [placed[0], 'multicolor'];
+  if (distinct.size === 1) return [placed[0]];
+  return ['multicolor'];
+}
+
+/** Whether all 7 monochrome stars still admit a 1-to-1 assignment to the 6 single colors + 1 multicolor star. */
+function canAssignMonochromeStars(
+  allStars: Record<SpStarId, readonly (SpTileColor | null)[]>,
+  override?: { starId: SpStarId; extraColor: SpTileColor }
+): boolean {
+  const options = SP_ALL_STARS.map((id) => {
+    const slots = allStars[id];
+    const effective = override && override.starId === id ? [...slots, override.extraColor] : slots;
+    return possibleMonochromeTypes(effective);
+  });
+  // Order most-constrained stars first so DFS finishes in a handful of steps
+  options.sort((a, b) => a.length - b.length);
+  const used = new Set<SpStarType>();
+  const dfs = (idx: number): boolean => {
+    if (idx === options.length) return true;
+    for (const t of options[idx]) {
+      if (used.has(t)) continue;
+      used.add(t);
+      if (dfs(idx + 1)) return true;
+      used.delete(t);
+    }
+    return false;
+  };
+  return dfs(0);
+}
+
 export function getAllowedColorsForStar(
   boardSide: SpBoardSide,
   starId: SpStarId,
-  slots: readonly (SpTileColor | null)[]
+  slots: readonly (SpTileColor | null)[],
+  allStars?: Record<SpStarId, readonly (SpTileColor | null)[]>
 ): SpTileColor[] {
   const placed = slots.filter((t): t is SpTileColor => t !== null);
   if (placed.length >= 6) return [];
@@ -151,17 +191,17 @@ export function getAllowedColorsForStar(
     return [starId];
   }
 
-  // Monochrome B-side
-  if (placed.length === 0) return [...SP_TILE_COLORS];
-  if (placed.length === 1) return [...SP_TILE_COLORS];
-
-  const distinct = new Set(placed);
-  if (distinct.size === 1) {
-    // Committed to single-color star
-    return [placed[0]];
+  // Monochrome B-side: local star constraints first
+  let localAllowed: SpTileColor[];
+  if (placed.length <= 1) {
+    localAllowed = [...SP_TILE_COLORS];
+  } else {
+    const distinct = new Set(placed);
+    localAllowed = distinct.size === 1 ? [placed[0]] : SP_TILE_COLORS.filter((c) => !distinct.has(c));
   }
-  // Committed to multicolored star -> only colors not yet placed
-  return SP_TILE_COLORS.filter((c) => !distinct.has(c));
+
+  if (!allStars) return localAllowed;
+  return localAllowed.filter((color) => canAssignMonochromeStars(allStars, { starId, extraColor: color }));
 }
 
 /** Identify what kind of star a monochrome/colored star currently is (for UI badges & final scoring). */
@@ -265,7 +305,7 @@ export function isLegalPlacement(state: SpGameState, player: SpPlayer, move: SpP
   if (!slots || move.slotIndex < 0 || move.slotIndex > 5) return false;
   if (slots[move.slotIndex] !== null) return false;
 
-  const allowedColors = getAllowedColorsForStar(state.boardSide, move.starId, slots);
+  const allowedColors = getAllowedColorsForStar(state.boardSide, move.starId, slots, player.stars);
   if (!allowedColors.includes(move.tileColor)) return false;
 
   const cost = getSpaceCost(state.boardSide, move.starId, move.slotIndex);
@@ -293,7 +333,7 @@ export function getLegalPlacements(
 
   for (const starId of SP_ALL_STARS) {
     const slots = player.stars[starId];
-    const allowedColors = getAllowedColorsForStar(state.boardSide, starId, slots);
+    const allowedColors = getAllowedColorsForStar(state.boardSide, starId, slots, player.stars);
     if (allowedColors.length === 0) continue;
 
     for (let slotIndex = 0; slotIndex < 6; slotIndex++) {
