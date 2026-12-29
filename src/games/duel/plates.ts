@@ -29,41 +29,38 @@ export const DUEL_BONUS_CHIPS_PER_ROUND = 2;
  */
 export const DUEL_CORNER_POINTS: Readonly<Record<number, number>> = { 0: 3, 2: 3, 6: 8, 8: 8 };
 
-/**
- * Points printed at the right end of each ceiling row, scored when a Special tile lands there.
- * The rulebook text only confirms row 2 = 2; reviews give a 1 to 6 range and row 5 = 5.
- */
+/** Points printed at the right end of each ceiling row, scored when a Special tile lands there. */
 export const DUEL_SPECIAL_ROW_POINTS: readonly number[] = [1, 2, 3, 4, 5, 6] as const;
 
 /**
  * 18 official-style 2×2 Dome-Plates:
  * - 9 'joker' plates (3 distinct colors + 1 rainbow joker space)
  * - 9 'special' plates (3 distinct colors + 1 auto-fill gold special space)
- * Every color appears evenly across both sets so all 5 colors stay balanced.
+ * No color combination appears twice within a set.
  * Cells are [top left, top right, bottom left, bottom right]. Only the plates marked confirmed
- * were compared with a photo of the real game.
+ * were compared with photos of the real game; the order of cells on the other 7 is a guess.
  */
 export const DUEL_DOME_PLATES: readonly DuelDomePlateDef[] = [
   // 9 Joker Dome-Plates
-  { id: 'dome-j1', kind: 'joker', cells: ['blue', 'cyan', 'yellow', 'joker'] },
+  { id: 'dome-j1', kind: 'joker', cells: ['joker', 'cyan', 'yellow', 'blue'] }, // confirmed
   { id: 'dome-j2', kind: 'joker', cells: ['cyan', 'yellow', 'red', 'joker'] },
   { id: 'dome-j3', kind: 'joker', cells: ['yellow', 'red', 'black', 'joker'] },
   { id: 'dome-j4', kind: 'joker', cells: ['joker', 'black', 'red', 'blue'] }, // confirmed
   { id: 'dome-j5', kind: 'joker', cells: ['joker', 'blue', 'cyan', 'black'] }, // confirmed
-  { id: 'dome-j6', kind: 'joker', cells: ['blue', 'yellow', 'red', 'joker'] },
+  { id: 'dome-j6', kind: 'joker', cells: ['red', 'blue', 'yellow', 'joker'] }, // confirmed
   { id: 'dome-j7', kind: 'joker', cells: ['cyan', 'red', 'black', 'joker'] },
   { id: 'dome-j8', kind: 'joker', cells: ['yellow', 'black', 'blue', 'joker'] },
-  { id: 'dome-j9', kind: 'joker', cells: ['red', 'cyan', 'yellow', 'joker'] },
+  { id: 'dome-j9', kind: 'joker', cells: ['yellow', 'black', 'cyan', 'joker'] }, // confirmed
   // 9 Special Dome-Plates (auto-fills Special tile when all 3 colored spaces are filled)
-  { id: 'dome-s1', kind: 'special', cells: ['blue', 'cyan', 'red', 'special'] },
-  { id: 'dome-s2', kind: 'special', cells: ['cyan', 'yellow', 'black', 'special'] },
-  { id: 'dome-s3', kind: 'special', cells: ['yellow', 'red', 'blue', 'special'] },
+  { id: 'dome-s1', kind: 'special', cells: ['cyan', 'red', 'blue', 'special'] }, // confirmed
+  { id: 'dome-s2', kind: 'special', cells: ['cyan', 'yellow', 'special', 'black'] }, // confirmed
+  { id: 'dome-s3', kind: 'special', cells: ['yellow', 'red', 'special', 'blue'] }, // confirmed
   { id: 'dome-s4', kind: 'special', cells: ['red', 'black', 'cyan', 'special'] },
   { id: 'dome-s5', kind: 'special', cells: ['black', 'blue', 'yellow', 'special'] },
-  { id: 'dome-s6', kind: 'special', cells: ['blue', 'red', 'black', 'special'] },
+  { id: 'dome-s6', kind: 'special', cells: ['special', 'black', 'red', 'blue'] }, // confirmed
   { id: 'dome-s7', kind: 'special', cells: ['cyan', 'black', 'blue', 'special'] },
   { id: 'dome-s8', kind: 'special', cells: ['yellow', 'special', 'blue', 'cyan'] }, // confirmed
-  { id: 'dome-s9', kind: 'special', cells: ['red', 'yellow', 'black', 'special'] },
+  { id: 'dome-s9', kind: 'special', cells: ['black', 'yellow', 'red', 'special'] }, // confirmed
 ] as const;
 
 export interface DuelScoringTabletMeta {
