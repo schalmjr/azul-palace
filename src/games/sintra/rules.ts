@@ -82,7 +82,7 @@ export function getRoundBonusColor(state: SintraGameState): SintraColor | null {
  * Score earned immediately when Palace Window `colIndex` receives a pane:
  * printed value of `colIndex` PLUS printed value of every column `k > colIndex` that already holds >= 1 pane!
  */
-export function computeCascadingWindowScore(player: SintraPlayer, colIndex: number): number {
+export function computeCascadingWindowScore(player: Pick<SintraPlayer, 'windows'>, colIndex: number): number {
   let pts = SINTRA_WINDOW_VALUES[colIndex];
   for (let k = colIndex + 1; k < player.windows.length; k++) {
     if (player.windows[k].top !== null || player.windows[k].bottom !== null) {

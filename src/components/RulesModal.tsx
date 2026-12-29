@@ -2,6 +2,17 @@ import React from 'react';
 import { useLocale } from '../i18n';
 import { AzulejoTile } from './AzulejoTile';
 import { ModalDialog } from './ModalDialog';
+import {
+  AdjacencyExample,
+  BonusExample,
+  CrystalFigure,
+  DoubleMarkerFigure,
+  DraftFigure,
+  FloorFigure,
+  GrayWallFigure,
+  JokerFigure,
+  TilingFigure,
+} from './RulesFigures';
 
 interface RulesModalProps {
   open: boolean;
@@ -28,6 +39,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
           <h2 className="text-base font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
             {pt ? '1. Fase de Oferta (Escolher Azulejos)' : '1. Factory Offer (Drafting Tiles)'}
           </h2>
+          <DraftFigure />
           <ul className="list-disc pl-5 space-y-1">
             <li>
               {pt
@@ -50,6 +62,14 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                 : 'Overflow tiles (or tiles placed directly on the Floor) fill the Floor Line slots for penalties (-1, -1, -2, -2, -2, -3, -3).'}
             </li>
           </ul>
+          <FloorFigure
+            items={['first', 'red']}
+            caption={
+              pt
+                ? 'A Linha do Chão: cada espaço ocupado tira os pontos marcados embaixo dele.'
+                : 'The Floor Line: each occupied space costs the points shown under it.'
+            }
+          />
         </section>
 
         <section>
@@ -61,18 +81,28 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
               ? 'Quando todas as Fábricas e o Centro ficarem vazios, cada Linha de Padrão completa move 1 azulejo para a Parede (de cima para baixo). A pontuação depende dos vizinhos conectados:'
               : 'Once every Factory and the Center are empty, each full Pattern Line slides 1 tile onto your Wall (top to bottom). Scoring rewards connected neighbors:'}
           </p>
+          <TilingFigure />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-            <div className="p-2.5 rounded-xl border" style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}>
+            <div className="p-2.5 rounded-xl border flex sm:flex-col items-center gap-3" style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}>
+              <AdjacencyExample kind="isolated" />
+              <div>
               <strong style={{ color: 'var(--text-primary)' }}>{pt ? 'Isolado = +1 pt' : 'Isolated = +1 pt'}</strong>
               <p className="mt-1">{pt ? 'Sem vizinhos tocando horizontalmente ou verticalmente.' : 'No touching horizontal or vertical neighbors.'}</p>
+              </div>
             </div>
-            <div className="p-2.5 rounded-xl border" style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}>
+            <div className="p-2.5 rounded-xl border flex sm:flex-col items-center gap-3" style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}>
+              <AdjacencyExample kind="run" />
+              <div>
               <strong style={{ color: 'var(--text-primary)' }}>{pt ? '1 Direção = Tamanho' : '1 Direction = Run Length'}</strong>
               <p className="mt-1">{pt ? 'Conte todos os azulejos contínuos nessa linha ou coluna.' : 'Count all contiguous tiles in that row or column.'}</p>
+              </div>
             </div>
-            <div className="p-2.5 rounded-xl border" style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}>
+            <div className="p-2.5 rounded-xl border flex sm:flex-col items-center gap-3" style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}>
+              <AdjacencyExample kind="both" />
+              <div>
               <strong className="text-emerald-400">{pt ? 'Ambas = Soma!' : 'Both = Sum Both!'}</strong>
               <p className="mt-1">{pt ? 'Se conectar linha E coluna, o novo azulejo conta nas DUAS!' : 'Connects horizontally AND vertically? The new tile scores in BOTH runs!'}</p>
+              </div>
             </div>
           </div>
         </section>
@@ -88,14 +118,17 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
           </p>
           <div className="grid grid-cols-3 gap-2 text-center text-xs">
             <div className="p-2.5 rounded-xl border" style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}>
+              <BonusExample kind="row" />
               <div className="text-lg font-display font-bold" style={{ color: 'var(--accent-primary)' }}>+2</div>
               <div>{pt ? 'por Linha completa' : 'per Complete Row'}</div>
             </div>
             <div className="p-2.5 rounded-xl border" style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}>
+              <BonusExample kind="column" />
               <div className="text-lg font-display font-bold" style={{ color: 'var(--accent-primary)' }}>+7</div>
               <div>{pt ? 'por Coluna completa' : 'per Complete Column'}</div>
             </div>
             <div className="p-2.5 rounded-xl border" style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--border-subtle)' }}>
+              <BonusExample kind="color" />
               <div className="text-lg font-display font-bold" style={{ color: 'var(--accent-primary)' }}>+10</div>
               <div>{pt ? 'por Cor completa (5)' : 'per Full Color (5)'}</div>
             </div>
@@ -116,12 +149,14 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
               ? 'Na Parede Cinza (lado B do tabuleiro), você escolhe em qual coluna colocar cada azulejo completado — desde que nenhuma linha ou coluna repita a mesma cor! Se ninguém mais conseguir completar uma linha, a partida também termina ao final da rodada.'
               : 'On the Gray Artisan Wall (B-side of the board), you freely choose which column to place each completed tile — as long as no row or column repeats a color! If nobody can complete a row anymore, the match also ends after that round.'}
           </p>
+          <GrayWallFigure />
         </section>
 
         <section>
           <h2 className="text-base font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
             {pt ? '5. Expansão Mosaico de Cristal' : '5. Crystal Mosaic Expansion'}
           </h2>
+          <CrystalFigure />
           <ul className="list-disc pl-5 space-y-1">
             <li>
               {pt
@@ -144,6 +179,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                 : 'The Floor Line is gentler on both boards (-1, 0, -1, -2, -1, -2, -3).'}
             </li>
           </ul>
+          <FloorFigure variant="crystal_double" />
         </section>
 
         <section>
@@ -158,6 +194,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                   {pt ? 'Azulejos Coringa (Joker Tiles)' : 'Joker Tiles'}
                 </strong>
               </div>
+              <JokerFigure />
               <p>
                 {pt
                   ? 'Substituem 5 azulejos (2 jogadores) ou 10 azulejos (3–4 jogadores) na sacola. Você pode pegar Coringas sozinhos ou combinados com outra cor da mesma fonte. Ao completar uma linha com Coringa, ele vai para a parede (espaço livre se for só Coringas, ou espaço da cor misturada na Parede Padrão). Na pontuação final, Coringas contam para linhas e colunas, mas não contam para o bônus de 5 cores.'
@@ -174,21 +211,26 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                   ? 'A cada rodada, 2/3/4 Fábricas (conforme o nº de jogadores) revelam poderes especiais:'
                   : 'Each round, 2/3/4 Factories (matching player count) flip face-up with special powers:'}
               </p>
-              <ul className="list-disc pl-4 space-y-0.5">
-                <li>
-                  <strong>+1</strong> — {pt ? 'Recebe 1 azulejo extra da sacola (5 no total).' : 'Draws 1 extra tile from the bag (5 total).'}
+              <ul className="space-y-1.5 mt-2">
+                <li className="flex items-center gap-2.5">
+                  <strong className="surface-coaster rounded-full w-12 h-12 shrink-0 flex items-center justify-center text-center leading-tight" style={{ color: 'var(--text-primary)' }}>+1</strong>
+                  <span>{pt ? 'Recebe 1 azulejo extra da sacola (5 no total).' : 'Draws 1 extra tile from the bag (5 total).'}</span>
                 </li>
-                <li>
-                  <strong>🧲</strong> — {pt ? 'Atrai 1 azulejo da sua cor de cada fábrica vizinha.' : 'Pulls 1 tile of its color from each adjacent factory.'}
+                <li className="flex items-center gap-2.5">
+                  <strong className="surface-coaster rounded-full w-12 h-12 shrink-0 flex items-center justify-center text-center leading-tight" style={{ color: 'var(--text-primary)' }}>🧲</strong>
+                  <span>{pt ? 'Atrai 1 azulejo da sua cor de cada fábrica vizinha.' : 'Pulls 1 tile of its color from each adjacent factory.'}</span>
                 </li>
-                <li>
-                  <strong>📌 {pt ? 'Fica' : 'Keep'}</strong> — {pt ? 'As sobras permanecem nesta fábrica em vez de ir ao Centro.' : 'Leftovers stay on this coaster instead of spilling to the Center.'}
+                <li className="flex items-center gap-2.5">
+                  <strong className="surface-coaster rounded-full w-12 h-12 shrink-0 flex items-center justify-center text-center leading-tight" style={{ color: 'var(--text-primary)' }}>📌 {pt ? 'Fica' : 'Keep'}</strong>
+                  <span>{pt ? 'As sobras permanecem nesta fábrica em vez de ir ao Centro.' : 'Leftovers stay on this coaster instead of spilling to the Center.'}</span>
                 </li>
-                <li>
-                  <strong>⇄ {pt ? 'Dividir' : 'Split'}</strong> — {pt ? 'Você distribui as sobras para as fábricas vizinhas (sem separar cores iguais).' : 'Move leftovers to the left and/or right factories without splitting same colors.'}
+                <li className="flex items-center gap-2.5">
+                  <strong className="surface-coaster rounded-full w-12 h-12 shrink-0 flex items-center justify-center text-center leading-tight" style={{ color: 'var(--text-primary)' }}>⇄ {pt ? 'Dividir' : 'Split'}</strong>
+                  <span>{pt ? 'Você distribui as sobras para as fábricas vizinhas (sem separar cores iguais).' : 'Move leftovers to the left and/or right factories without splitting same colors.'}</span>
                 </li>
-                <li>
-                  <strong>🛡0</strong> — {pt ? 'Concede um Escudo de Chão que absorve o 1º item do Chão sem penalidade na rodada.' : 'Grants a 0-penalty Floor Shield that absorbs your first Floor item this round.'}
+                <li className="flex items-center gap-2.5">
+                  <strong className="surface-coaster rounded-full w-12 h-12 shrink-0 flex items-center justify-center text-center leading-tight" style={{ color: 'var(--text-primary)' }}>🛡0</strong>
+                  <span>{pt ? 'Concede um Escudo de Chão que absorve o 1º item do Chão sem penalidade na rodada.' : 'Grants a 0-penalty Floor Shield that absorbs your first Floor item this round.'}</span>
                 </li>
               </ul>
             </div>
@@ -197,6 +239,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
               <strong className="text-sm block mb-1" style={{ color: 'var(--text-primary)' }}>
                 ×2 {pt ? 'Marcadores de Pontuação em Dobro' : 'Double-Score Markers'}
               </strong>
+              <DoubleMarkerFigure />
               <p>
                 {pt
                   ? '5 marcadores ×2 compartilhados (um de cada cor). O azulejamento ocorre em ordem horária a partir do 1º Jogador. Uma vez por partida, ao colocar um azulejo na parede, você pode reivindicar o marcador daquela cor (se disponível) para dobrar os pontos da jogada — cumulativo com os espaços ×2 do Mosaico de Cristal!'

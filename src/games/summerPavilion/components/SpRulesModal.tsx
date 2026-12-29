@@ -2,7 +2,8 @@ import React from 'react';
 import { ModalDialog } from '../../../components/ModalDialog';
 import { useLocale } from '../../../i18n';
 import { SP_WILD_ORDER } from '../board';
-import { SP_COLOR_VISUALS } from './SpDiamondTile';
+import { SP_COLOR_VISUALS, SpDiamondTile } from './SpDiamondTile';
+import { SpBonusFigure, SpDraftFigure, SpNumberBonuses, SpPlaceFigure, SpStarBonuses } from './SpRulesFigures';
 
 interface SpRulesModalProps {
   open: boolean;
@@ -45,6 +46,7 @@ export const SpRulesModal: React.FC<SpRulesModalProps> = ({ open, onClose }) => 
                   className="rounded-lg px-2 py-1 text-center font-bold text-[11px]"
                   style={{ background: vis.bg, color: vis.ink }}
                 >
+                  <span aria-hidden="true" className="flex justify-center mb-0.5"><SpDiamondTile color={c} size="xs" isWild /></span>
                   R{idx + 1} · {pt ? vis.pt : vis.en}
                 </div>
               );
@@ -57,6 +59,7 @@ export const SpRulesModal: React.FC<SpRulesModalProps> = ({ open, onClose }) => 
           <h2 className="font-bold text-sm" style={{ color: 'var(--text-primary)' }}>
             1. {pt ? 'Fase 1 — Adquirir Peças (Draft)' : 'Phase 1 — Acquire Tiles (Drafting)'}
           </h2>
+          <SpDraftFigure />
           <ul className="list-disc pl-5 space-y-1">
             <li>
               {pt
@@ -88,6 +91,8 @@ export const SpRulesModal: React.FC<SpRulesModalProps> = ({ open, onClose }) => 
           <h2 className="font-bold text-sm" style={{ color: 'var(--text-primary)' }}>
             2. {pt ? 'Fase 2 — Colocar Peças & Pontuar' : 'Phase 2 — Play Tiles & Score'}
           </h2>
+          <SpPlaceFigure />
+          <SpBonusFigure />
           <ul className="list-disc pl-5 space-y-1">
             <li>
               {pt
@@ -137,6 +142,7 @@ export const SpRulesModal: React.FC<SpRulesModalProps> = ({ open, onClose }) => 
               <div className="font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
                 {pt ? 'Estrelas Completas' : 'Completed Stars'}
               </div>
+              <SpStarBonuses />
               <p>
                 {pt
                   ? 'Multicolorida +12 · Vermelha +14 · Azul +15 · Amarela +16 · Laranja +17 · Verde +18 · Roxa +20'
@@ -147,6 +153,7 @@ export const SpRulesModal: React.FC<SpRulesModalProps> = ({ open, onClose }) => 
               <div className="font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
                 {pt ? 'Todos os 7 Números' : 'All 7 of a Number'}
               </div>
+              <SpNumberBonuses />
               <p>
                 {pt
                   ? 'Todos os 1s: +4 · Todos os 2s: +8 · Todos os 3s: +12 · Todos os 4s: +16 · Peças não usadas na Rodada 6: -1 cada.'
