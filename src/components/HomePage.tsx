@@ -1,39 +1,59 @@
 import React from 'react';
 import type { User } from 'firebase/auth';
 import type { GameState } from '../types/game';
+import {
+  PLAYABLE_EDITIONS,
+  UPCOMING_EDITIONS,
+  type PlayableEditionId,
+} from '../editions/registry';
 import { formatDayKey, getTodayKey } from '../engine/daily';
 import { getDailyStreak, loadRecords } from '../engine/records';
 import { isRoomMyTurn, type OnlineRoom } from '../firebase/rooms';
 import { toggleLocale, useLocale } from '../i18n';
+import type { SpGameState } from '../games/summerPavilion/types';
+import { SP_TILE_COLORS } from '../games/summerPavilion/board';
+import { SpDiamondTile } from '../games/summerPavilion/components/SpDiamondTile';
 import { AzulejoTile } from './AzulejoTile';
 
 interface HomePageProps {
+  selectedEdition: PlayableEditionId;
+  onSelectEdition: (id: PlayableEditionId) => void;
   activeGame: GameState | null;
+  activeSpGame: SpGameState | null;
   user: User | null;
   myRooms: OnlineRoom[];
   onContinue: () => void;
+  onContinueSp: () => void;
   onStartTutorial: () => void;
   onStartDaily: () => void;
   onOpenLeaderboard: () => void;
   onOpenSetup: () => void;
+  onOpenSpSetup: () => void;
   onOpenOnline: () => void;
   onOpenRules: () => void;
+  onOpenSpRules: () => void;
   onOpenSaves: () => void;
   onOpenRecords: () => void;
   onOpenSettings: () => void;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
+  selectedEdition,
+  onSelectEdition,
   activeGame,
+  activeSpGame,
   user,
   myRooms,
   onContinue,
+  onContinueSp,
   onStartTutorial,
   onStartDaily,
   onOpenLeaderboard,
   onOpenSetup,
+  onOpenSpSetup,
   onOpenOnline,
   onOpenRules,
+  onOpenSpRules,
   onOpenSaves,
   onOpenRecords,
   onOpenSettings,
@@ -44,9 +64,12 @@ export const HomePage: React.FC<HomePageProps> = ({
   const dailyStatus = getDailyStreak(loadRecords().matches, today);
   const myTurnRooms = user ? myRooms.filter((r) => isRoomMyTurn(r, user.uid)).length : 0;
 
+  const isClassic = selectedEdition === 'classic';
+  const hasActiveSp = Boolean(activeSpGame && activeSpGame.phase !== 'game_over');
+
   return (
     <main className="min-h-[100dvh] flex flex-col items-center justify-center px-4 py-8 sm:py-12">
-      <div className="w-full max-w-lg space-y-6">
+      <div className="w-full max-w-lg space-y-5">
         {/* Top utility row */}
         <div className="flex items-center justify-between gap-2">
           <button
@@ -78,156 +101,319 @@ export const HomePage: React.FC<HomePageProps> = ({
               height={88}
               className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl shadow-xl ring-1 ring-amber-400/50"
             />
-            <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
-              <AzulejoTile color="blue" size="xs" />
-              <AzulejoTile color="yellow" size="xs" />
-              <AzulejoTile color="red" size="xs" />
-              <AzulejoTile color="teal" size="xs" />
-              <AzulejoTile color="black" size="xs" />
-            </div>
+            {isClassic ? (
+              <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
+                <AzulejoTile color="blue" size="xs" />
+                <AzulejoTile color="yellow" size="xs" />
+                <AzulejoTile color="red" size="xs" />
+                <AzulejoTile color="teal" size="xs" />
+                <AzulejoTile color="black" size="xs" />
+              </div>
+            ) : (
+              <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
+                {SP_TILE_COLORS.map((color, idx) => (
+                  <SpDiamondTile key={color} color={color} size="xs" isWild={idx === 0} />
+                ))}
+              </div>
+            )}
           </div>
           <div>
             <h1 className="text-4xl sm:text-5xl font-display font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-              Azul Palace
+              {isClassic ? 'Azul Palace' : pt ? 'Pavilhão de Verão' : 'Summer Pavilion'}
             </h1>
             <p className="text-sm sm:text-base mt-1.5 max-w-md mx-auto" style={{ color: 'var(--text-secondary)' }}>
-              {pt
-                ? 'Aprenda e jogue o clássico jogo de azulejos portugueses no computador, iPad ou celular.'
-                : 'Learn and play the classic Portuguese tile-drafting board game on computer, iPad, or phone.'}
+              {isClassic
+                ? pt
+                  ? 'Aprenda e jogue o clássico jogo de azulejos portugueses no computador, iPad ou celular.'
+                  : 'Learn and play the classic Portuguese tile-drafting board game on computer, iPad, or phone.'
+                : pt
+                  ? 'Seis rodadas de curingas rotativos, losangos brilhantes, 7 estrelas e cadeias de bônus.'
+                  : 'Six rounds of rotating wilds, diamond tiles, 7 six-pointed stars, and bonus tile chains.'}
             </p>
           </div>
         </header>
 
-        {/* Primary Action Cards */}
-        <div className="space-y-2.5">
-          {activeGame && activeGame.phase !== 'game_over' && (
+        {/* Edition Switcher Tabs */}
+        <div
+          role="tablist"
+          aria-label={pt ? 'Edições de Azul' : 'Azul Editions'}
+          className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl border"
+          style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
+        >
+          {PLAYABLE_EDITIONS.map((ed) => {
+            const active = selectedEdition === ed.id;
+            const hasSaved =
+              ed.id === 'classic'
+                ? Boolean(activeGame && activeGame.phase !== 'game_over')
+                : hasActiveSp;
+            return (
+              <button
+                key={ed.id}
+                type="button"
+                role="tab"
+                id={`edition-tab-${ed.id}`}
+                aria-selected={active}
+                onClick={() => onSelectEdition(ed.id as PlayableEditionId)}
+                className={`relative px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                  active ? 'shadow-md' : 'opacity-75 hover:opacity-100'
+                }`}
+                style={{
+                  background: active ? 'var(--bg-surface)' : 'transparent',
+                  borderBottom: active ? '3px solid var(--accent-primary)' : '3px solid transparent',
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                    <span className="mr-1" aria-hidden="true">
+                      {ed.icon}
+                    </span>
+                    {pt ? ed.shortTitlePt : ed.shortTitleEn}
+                  </div>
+                  <div className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>
+                    {ed.year} · {pt ? ed.playerRangePt : ed.playerRangeEn}
+                  </div>
+                </div>
+                {hasSaved && (
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ background: 'var(--accent-primary)' }}
+                    title={pt ? 'Partida em andamento' : 'Match in progress'}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* ACTIVE EDITION PANEL */}
+        {isClassic ? (
+          <div role="tabpanel" aria-labelledby="edition-tab-classic" className="space-y-2.5">
+            {activeGame && activeGame.phase !== 'game_over' && (
+              <button
+                type="button"
+                onClick={onContinue}
+                className="w-full rounded-2xl px-5 py-4 text-left shadow-xl transition-transform active:scale-[0.99] cursor-pointer flex items-center justify-between gap-3"
+                style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+              >
+                <div>
+                  <div className="text-base sm:text-lg font-bold">
+                    {pt ? 'Continuar Partida' : 'Continue Match'}
+                  </div>
+                  <div className="text-xs opacity-85 mt-0.5">
+                    {pt ? 'Rodada' : 'Round'} {activeGame.round} ·{' '}
+                    {activeGame.tutorialActive
+                      ? 'Tutorial'
+                      : activeGame.dailyKey
+                        ? `${pt ? 'Desafio Diário' : 'Daily Challenge'}`
+                        : activeGame.players.map((p) => p.name).join(' vs. ')}
+                  </div>
+                </div>
+                <span className="text-xl font-bold" aria-hidden="true">→</span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={onContinue}
-              className="w-full rounded-2xl px-5 py-4 text-left shadow-xl transition-transform active:scale-[0.99] cursor-pointer flex items-center justify-between gap-3"
-              style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+              onClick={onOpenSetup}
+              className="w-full rounded-2xl px-5 py-4 text-left border shadow-md transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
+              style={{
+                background: !activeGame || activeGame.phase === 'game_over' ? 'var(--accent-primary)' : 'var(--bg-surface)',
+                color: !activeGame || activeGame.phase === 'game_over' ? 'var(--accent-primary-ink)' : 'var(--text-primary)',
+                borderColor: 'var(--border-strong)',
+              }}
             >
               <div>
                 <div className="text-base sm:text-lg font-bold">
-                  {pt ? 'Continuar Partida' : 'Continue Match'}
+                  {pt ? 'Nova Partida (Solo vs. IA / Local)' : 'New Game (Solo vs. AI / Pass & Play)'}
                 </div>
-                <div className="text-xs opacity-85 mt-0.5">
-                  {pt ? 'Rodada' : 'Round'} {activeGame.round} ·{' '}
-                  {activeGame.tutorialActive
-                    ? 'Tutorial'
-                    : activeGame.dailyKey
-                      ? `${pt ? 'Desafio Diário' : 'Daily Challenge'}`
-                      : activeGame.players.map((p) => p.name).join(' vs. ')}
+                <div className="text-xs opacity-80 mt-0.5">
+                  {pt
+                    ? '2 a 4 jogadores · Parede Padrão, Cinza ou de Cristal · 3 níveis de IA'
+                    : '2–4 players · Standard, Gray, or Crystal Wall · 3 AI difficulties'}
                 </div>
               </div>
-              <span className="text-xl font-bold" aria-hidden="true">→</span>
+              <span className="text-xl" aria-hidden="true">🏛️</span>
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={onOpenSetup}
-            className="w-full rounded-2xl px-5 py-4 text-left border shadow-md transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
-            style={{
-              background: !activeGame || activeGame.phase === 'game_over' ? 'var(--accent-primary)' : 'var(--bg-surface)',
-              color: !activeGame || activeGame.phase === 'game_over' ? 'var(--accent-primary-ink)' : 'var(--text-primary)',
-              borderColor: 'var(--border-strong)',
-            }}
-          >
-            <div>
-              <div className="text-base sm:text-lg font-bold">
-                {pt ? 'Nova Partida (Solo vs. IA / Local)' : 'New Game (Solo vs. AI / Pass & Play)'}
-              </div>
-              <div className="text-xs opacity-80 mt-0.5">
-                {pt
-                  ? '2 a 4 jogadores · Parede Padrão, Cinza ou de Cristal · 3 níveis de IA'
-                  : '2–4 players · Standard, Gray, or Crystal Wall · 3 AI difficulties'}
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={onStartTutorial}
+                className="surface-card rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                    🎓 {pt ? 'Aprender Jogando' : 'Guided Tutorial'}
+                  </strong>
+                </div>
+                <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                  {pt ? 'Primeira rodada passo a passo com dicas.' : 'Interactive step-by-step first round.'}
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={onStartDaily}
+                className="surface-card rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                    📅 {pt ? 'Desafio Diário' : 'Daily Challenge'}
+                  </strong>
+                  {dailyStatus.streak > 0 && (
+                    <span className="text-[11px] font-bold text-amber-400">🔥 {dailyStatus.streak}</span>
+                  )}
+                </div>
+                <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                  {dailyStatus.playedToday
+                    ? `${pt ? 'Hoje' : 'Today'}: ${dailyStatus.todayScore} pts`
+                    : formatDayKey(today, locale)}
+                </p>
+              </button>
             </div>
-            <span className="text-xl" aria-hidden="true">🏛️</span>
-          </button>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={onStartTutorial}
-              className="surface-card rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer"
+              onClick={onOpenLeaderboard}
+              className="surface-card w-full rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
             >
-              <div className="flex items-center justify-between">
+              <div>
                 <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                  🎓 {pt ? 'Aprender Jogando' : 'Guided Tutorial'}
+                  🏅 {pt ? 'Placar dos Amigos' : 'Friends Leaderboard'}
                 </strong>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  {pt ? 'Compare o Desafio Diário com seus amigos.' : 'Compare Daily Challenge scores with friends.'}
+                </p>
               </div>
-              <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                {pt ? 'Primeira rodada passo a passo com dicas.' : 'Interactive step-by-step first round.'}
-              </p>
+              <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
             </button>
 
             <button
               type="button"
-              onClick={onStartDaily}
-              className="surface-card rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer"
+              onClick={onOpenOnline}
+              className="surface-card w-full rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
             >
-              <div className="flex items-center justify-between gap-1">
-                <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                  📅 {pt ? 'Desafio Diário' : 'Daily Challenge'}
-                </strong>
-                {dailyStatus.streak > 0 && (
-                  <span className="text-[11px] font-bold text-amber-400">🔥 {dailyStatus.streak}</span>
-                )}
+              <div>
+                <div className="flex items-center gap-2">
+                  <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                    🌍 {pt ? 'Jogar Online com Amigos' : 'Online Multiplayer Tables'}
+                  </strong>
+                  {myTurnRooms > 0 && (
+                    <span
+                      className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                      style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+                    >
+                      {myTurnRooms} {pt ? 'sua vez' : 'your turn'}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  {pt
+                    ? 'Crie uma mesa e compartilhe o código de 6 letras.'
+                    : 'Open a table and share a 6-character invite code.'}
+                </p>
               </div>
-              <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                {dailyStatus.playedToday
-                  ? `${pt ? 'Hoje' : 'Today'}: ${dailyStatus.todayScore} pts`
-                  : formatDayKey(today, locale)}
-              </p>
+              <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
             </button>
           </div>
+        ) : (
+          <div role="tabpanel" aria-labelledby="edition-tab-summer_pavilion" className="space-y-2.5">
+            {hasActiveSp && activeSpGame && (
+              <button
+                type="button"
+                onClick={onContinueSp}
+                className="w-full rounded-2xl px-5 py-4 text-left shadow-xl transition-transform active:scale-[0.99] cursor-pointer flex items-center justify-between gap-3"
+                style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+              >
+                <div>
+                  <div className="text-base sm:text-lg font-bold">
+                    {pt ? 'Continuar Pavilhão de Verão' : 'Continue Summer Pavilion'}
+                  </div>
+                  <div className="text-xs opacity-85 mt-0.5">
+                    {pt ? `Rodada ${activeSpGame.round}/6` : `Round ${activeSpGame.round}/6`} ·{' '}
+                    {activeSpGame.boardSide === 'colored'
+                      ? pt
+                        ? 'Lado A'
+                        : 'A-Side'
+                      : pt
+                        ? 'Monocromático B'
+                        : 'Monochrome B'}{' '}
+                    · {activeSpGame.players.map((p) => p.name).join(' vs. ')}
+                  </div>
+                </div>
+                <span className="text-xl font-bold" aria-hidden="true">→</span>
+              </button>
+            )}
 
-          <button
-            type="button"
-            onClick={onOpenLeaderboard}
-            className="surface-card w-full rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
-          >
-            <div>
-              <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                🏅 {pt ? 'Placar dos Amigos' : 'Friends Leaderboard'}
-              </strong>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                {pt ? 'Compare o Desafio Diário com seus amigos.' : 'Compare Daily Challenge scores with friends.'}
-              </p>
-            </div>
-            <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenOnline}
-            className="surface-card w-full rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
-          >
-            <div>
-              <div className="flex items-center gap-2">
-                <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                  🌍 {pt ? 'Jogar Online com Amigos' : 'Online Multiplayer Tables'}
-                </strong>
-                {myTurnRooms > 0 && (
-                  <span
-                    className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                    style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
-                  >
-                    {myTurnRooms} {pt ? 'sua vez' : 'your turn'}
-                  </span>
-                )}
+            <button
+              type="button"
+              onClick={onOpenSpSetup}
+              className="w-full rounded-2xl px-5 py-4 text-left border shadow-md transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
+              style={{
+                background: !hasActiveSp ? 'var(--accent-primary)' : 'var(--bg-surface)',
+                color: !hasActiveSp ? 'var(--accent-primary-ink)' : 'var(--text-primary)',
+                borderColor: 'var(--border-strong)',
+              }}
+            >
+              <div>
+                <div className="text-base sm:text-lg font-bold">
+                  {pt ? 'Nova Partida — Pavilhão de Verão' : 'New Summer Pavilion Match'}
+                </div>
+                <div className="text-xs opacity-80 mt-0.5">
+                  {pt
+                    ? '2–4 jogadores · Estrelas Coloridas (A) ou Monocromáticas (B) · 3 níveis de IA + Mestre'
+                    : '2–4 players · Colored (A) or Monochrome (B) Stars · 3 AI levels + Coach'}
+                </div>
               </div>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                {pt
-                  ? 'Crie uma mesa e compartilhe o código de 6 letras.'
-                  : 'Open a table and share a 6-character invite code.'}
-              </p>
+              <span className="text-xl" aria-hidden="true">✦</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenSpRules}
+              className="surface-card w-full rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
+            >
+              <div>
+                <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                  📖 {pt ? 'Como Jogar Pavilhão de Verão' : 'How to Play Summer Pavilion'}
+                </strong>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  {pt
+                    ? 'Curingas rotativos, Pilares/Estátuas/Janelas, 4 cantos de reserva e pontuação final.'
+                    : 'Rotating wilds, Pillars/Statues/Windows, 4 corner slots, and star bonuses.'}
+                </p>
+              </div>
+              <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
+            </button>
+
+            {/* Coming Soon Sequels Roadmap */}
+            <div
+              className="rounded-2xl p-3.5 border space-y-2"
+              style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                {pt ? 'Próximas Edições da Série Azul' : 'More Azul Editions Coming Next'}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {UPCOMING_EDITIONS.map((ed) => (
+                  <div
+                    key={ed.id}
+                    className="rounded-xl px-2.5 py-2 border opacity-75"
+                    style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="text-xs font-bold flex items-center gap-1" style={{ color: 'var(--text-primary)' }}>
+                      <span aria-hidden="true">{ed.icon}</span>
+                      <span className="truncate">{pt ? ed.shortTitlePt : ed.shortTitleEn}</span>
+                    </div>
+                    <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                      {pt ? 'Em breve' : 'Coming soon'} · {ed.year}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
-            <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
-          </button>
-        </div>
+          </div>
+        )}
 
         {/* Footer Links */}
         <nav
@@ -235,7 +421,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           className="flex items-center justify-center flex-wrap gap-2 pt-2"
         >
           {[
-            [pt ? '📖 Regras' : '📖 Rules', onOpenRules],
+            [pt ? '📖 Regras' : '📖 Rules', isClassic ? onOpenRules : onOpenSpRules],
             [pt ? '💾 Salvos & Nuvem' : '💾 Saves & Sync', onOpenSaves],
             [pt ? '🏆 Recordes' : '🏆 Records', onOpenRecords],
           ].map(([label, fn], idx) => (
@@ -254,3 +440,4 @@ export const HomePage: React.FC<HomePageProps> = ({
     </main>
   );
 };
+

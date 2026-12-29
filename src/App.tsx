@@ -87,6 +87,21 @@ import { OnlineLobbyModal } from './components/OnlineLobbyModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { ReplayModal } from './components/ReplayModal';
 import { ReplaceGameModal } from './components/ReplaceGameModal';
+import {
+  loadSelectedEdition,
+  saveSelectedEdition,
+  type PlayableEditionId,
+} from './editions/registry';
+import { createSummerPavilionGame } from './games/summerPavilion/reducer';
+import {
+  loadActiveSpGame,
+  persistActiveSpGame,
+  type SpSavedBundle,
+} from './games/summerPavilion/storage';
+import type { SpGameState, SpNewGameOptions } from './games/summerPavilion/types';
+import { SummerPavilionApp } from './games/summerPavilion/components/SummerPavilionApp';
+import { SpSetupModal } from './games/summerPavilion/components/SpSetupModal';
+import { SpRulesModal } from './games/summerPavilion/components/SpRulesModal';
 
 export const App: React.FC = () => {
   const locale = useLocale();
@@ -108,13 +123,42 @@ export const App: React.FC = () => {
     () => normalizeRoomCode(new URLSearchParams(window.location.search).get('friends') ?? '') ?? ''
   );
 
-  // Local active match & undo history
+  // Edition selection (Classic | Summer Pavilion — extensible for future sequels)
+  const [selectedEdition, setSelectedEdition] = useState<PlayableEditionId>(() => loadSelectedEdition());
+  const handleSelectEdition = (id: PlayableEditionId) => {
+    setSelectedEdition(id);
+    saveSelectedEdition(id);
+  };
+
+  // Local active match & undo history (Classic)
   const [saveId, setSaveId] = useState<string>(() => loadActiveGame()?.id ?? createSaveId());
   const [localBundle, setLocalBundle] = useState<SavedBundle | null>(() => loadActiveGame()?.bundle ?? null);
+
+  // Local active match & undo history (Summer Pavilion)
+  const [spBundle, setSpBundle] = useState<SpSavedBundle | null>(() => loadActiveSpGame());
+  const [spSetupOpen, setSpSetupOpen] = useState(false);
+  const [spRulesOpen, setSpRulesOpen] = useState(false);
+
+  const handleStartSpGame = (options: SpNewGameOptions) => {
+    const nextState = createSummerPavilionGame(options);
+    persistActiveSpGame(nextState, []);
+    setSpBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
+    setSelectedEdition('summer_pavilion');
+    saveSelectedEdition('summer_pavilion');
+    setScreen('summer_pavilion');
+  };
+
+  const handleUpdateSpGame = (nextState: SpGameState, nextHistory: SpGameState[]) => {
+    persistActiveSpGame(nextState, nextHistory);
+    setSpBundle({ version: 1, savedAt: Date.now(), state: nextState, history: nextHistory });
+  };
+
   // After reloading into a new version, go back to the game that was open
   const [resume] = useState(readResume);
   useEffect(clearResume, []);
-  const [screen, setScreen] = useState<'home' | 'game'>(() => (resume === 'local' && localBundle ? 'game' : 'home'));
+  const [screen, setScreen] = useState<'home' | 'game' | 'summer_pavilion'>(() =>
+    resume === 'local' && localBundle ? 'game' : 'home'
+  );
 
   // Visual theme & audio
   const [theme, setTheme] = useState<ThemeId>(() => loadTheme());
@@ -756,9 +800,10 @@ export const App: React.FC = () => {
 
   // A new version replaces the page right away on the home screen, and on request during a game
   const updateReady = useUpdateReady();
+  const isAnyGameActive = isGameScreen || (screen === 'summer_pavilion' && Boolean(spBundle));
   // Checked after every render on purpose: closing a dialog must also let the update through
   useEffect(() => {
-    if (updateReady && !isGameScreen && !document.querySelector('dialog[open]')) reloadForUpdate(null);
+    if (updateReady && !isAnyGameActive && !document.querySelector('dialog[open]')) reloadForUpdate(null);
   });
 
   // Player cards and online table buttons
@@ -847,7 +892,7 @@ export const App: React.FC = () => {
     </div>
   );
 
-  // Render Home Screen or Active Game
+  // Render Home Screen, Summer Pavilion, or Classic Game
   return (
     <div
       ref={screenRef}
@@ -855,9 +900,21 @@ export const App: React.FC = () => {
         isPhone && isGameScreen ? 'touch-manipulation' : ''
       }`}
     >
-      {screen === 'home' || !state || !shown ? (
+      {screen === 'summer_pavilion' && spBundle ? (
+        <SummerPavilionApp
+          state={spBundle.state}
+          history={spBundle.history}
+          onUpdateState={handleUpdateSpGame}
+          onStartNewGame={handleStartSpGame}
+          onBackHome={() => setScreen('home')}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      ) : screen === 'home' || !state || !shown ? (
         <HomePage
+          selectedEdition={selectedEdition}
+          onSelectEdition={handleSelectEdition}
           activeGame={localBundle?.state ?? null}
+          activeSpGame={spBundle?.state ?? null}
           user={user}
           myRooms={myRooms}
           onContinue={() => {
@@ -865,12 +922,15 @@ export const App: React.FC = () => {
             setActiveRoom(null);
             setScreen('game');
           }}
+          onContinueSp={() => setScreen('summer_pavilion')}
           onStartTutorial={handleStartTutorial}
           onStartDaily={handleStartDaily}
           onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onOpenSetup={() => setSetupOpen(true)}
+          onOpenSpSetup={() => setSpSetupOpen(true)}
           onOpenOnline={() => setOnlineOpen(true)}
           onOpenRules={() => setRulesOpen(true)}
+          onOpenSpRules={() => setSpRulesOpen(true)}
           onOpenSaves={() => setSavesOpen(true)}
           onOpenRecords={() => setRecordsOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
@@ -1427,6 +1487,15 @@ export const App: React.FC = () => {
           }
         }}
         onNotify={notify}
+      />
+      <SpSetupModal
+        open={spSetupOpen}
+        onClose={() => setSpSetupOpen(false)}
+        onStart={handleStartSpGame}
+      />
+      <SpRulesModal
+        open={spRulesOpen}
+        onClose={() => setSpRulesOpen(false)}
       />
 
       {/* Floating Toast Notification */}
