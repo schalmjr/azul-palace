@@ -184,13 +184,25 @@ export const App: React.FC = () => {
   const [qgSetupOpen, setQgSetupOpen] = useState(false);
   const [qgRulesOpen, setQgRulesOpen] = useState(false);
 
+  // These editions have no save slots, so a match in progress is only replaced after asking
+  const [pendingEditionStart, setPendingEditionStart] = useState<{ start: () => void } | null>(null);
+  const replaceEditionMatch = (
+    current: { phase: string; turnNumber: number } | undefined,
+    start: () => void
+  ) => {
+    if (current && current.phase !== 'game_over' && current.turnNumber > 1) setPendingEditionStart({ start });
+    else start();
+  };
+
   const handleStartSpGame = (options: SpNewGameOptions) => {
-    const nextState = createSummerPavilionGame(options);
-    persistActiveSpGame(nextState, []);
-    setSpBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
-    setSelectedEdition('summer_pavilion');
-    saveSelectedEdition('summer_pavilion');
-    setScreen('summer_pavilion');
+    replaceEditionMatch(spBundle?.state, () => {
+      const nextState = createSummerPavilionGame(options);
+      persistActiveSpGame(nextState, []);
+      setSpBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
+      setSelectedEdition('summer_pavilion');
+      saveSelectedEdition('summer_pavilion');
+      setScreen('summer_pavilion');
+    });
   };
 
   const handleUpdateSpGame = (nextState: SpGameState, nextHistory: SpGameState[]) => {
@@ -199,12 +211,14 @@ export const App: React.FC = () => {
   };
 
   const handleStartSintraGame = (options: SintraNewGameOptions) => {
-    const nextState = createSintraGame(options);
-    persistActiveSintraGame(nextState, []);
-    setSintraBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
-    setSelectedEdition('sintra');
-    saveSelectedEdition('sintra');
-    setScreen('sintra');
+    replaceEditionMatch(sintraBundle?.state, () => {
+      const nextState = createSintraGame(options);
+      persistActiveSintraGame(nextState, []);
+      setSintraBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
+      setSelectedEdition('sintra');
+      saveSelectedEdition('sintra');
+      setScreen('sintra');
+    });
   };
 
   const handleUpdateSintraGame = (nextState: SintraGameState, nextHistory: SintraGameState[]) => {
@@ -213,12 +227,14 @@ export const App: React.FC = () => {
   };
 
   const handleStartDuelGame = (options: DuelNewGameOptions) => {
-    const nextState = createDuelGame(options);
-    persistActiveDuelGame(nextState, []);
-    setDuelBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
-    setSelectedEdition('duel');
-    saveSelectedEdition('duel');
-    setScreen('duel');
+    replaceEditionMatch(duelBundle?.state, () => {
+      const nextState = createDuelGame(options);
+      persistActiveDuelGame(nextState, []);
+      setDuelBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
+      setSelectedEdition('duel');
+      saveSelectedEdition('duel');
+      setScreen('duel');
+    });
   };
 
   const handleUpdateDuelGame = (nextState: DuelGameState, nextHistory: DuelGameState[]) => {
@@ -227,12 +243,14 @@ export const App: React.FC = () => {
   };
 
   const handleStartQgGame = (options: QgNewGameOptions) => {
-    const nextState = createQgGame(options);
-    persistActiveQgGame(nextState, []);
-    setQgBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
-    setSelectedEdition('queens_garden');
-    saveSelectedEdition('queens_garden');
-    setScreen('queens_garden');
+    replaceEditionMatch(qgBundle?.state, () => {
+      const nextState = createQgGame(options);
+      persistActiveQgGame(nextState, []);
+      setQgBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
+      setSelectedEdition('queens_garden');
+      saveSelectedEdition('queens_garden');
+      setScreen('queens_garden');
+    });
   };
 
   const handleUpdateQgGame = (nextState: QgGameState, nextHistory: QgGameState[]) => {
@@ -1600,6 +1618,15 @@ export const App: React.FC = () => {
         onSaveAndStart={handleSaveAndReplace}
         onStartWithoutSaving={() => pendingStart && replaceLocalGame(pendingStart.state, pendingStart.replay)}
         onClose={() => setPendingStart(null)}
+      />
+      <ReplaceGameModal
+        open={pendingEditionStart !== null}
+        canSave={false}
+        onStartWithoutSaving={() => {
+          pendingEditionStart?.start();
+          setPendingEditionStart(null);
+        }}
+        onClose={() => setPendingEditionStart(null)}
       />
       <OnlineLobbyModal
         open={onlineOpen}

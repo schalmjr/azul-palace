@@ -10,6 +10,7 @@ import {
   QG_FACEDOWN_EXPANSION_COST,
   QG_FEATURE_JOKERS,
   QG_MAX_ROUNDS,
+  QG_PATTERN_VALUE,
   QG_STACK_SIZE_BY_PLAYERS,
   QG_STARTING_JOKERS,
   QG_STARTING_SCORE,
@@ -317,18 +318,29 @@ export function applyQgAction(state: QgGameState, action: QgAction): QgGameState
   // D) Pass
   if (action.kind === 'pass') {
     const takesFirst = state.firstPlayerAvailable;
+    const dropTiles = new Set(action.discardTiles ?? []);
+    const dropExps = new Set(action.discardExpansions ?? []);
+    const droppedTiles = player.storageTiles.filter((_, i) => dropTiles.has(i));
+    const droppedExps = player.storageExpansions.filter((_, i) => dropExps.has(i));
+    const dropPenalty = [...droppedTiles, ...droppedExps].reduce((sum, h) => sum + QG_PATTERN_VALUE[h.pattern], 0);
     const updated: QgPlayer = {
       ...player,
       passed: true,
       hasFirstPlayerToken: takesFirst ? true : player.hasFirstPlayerToken,
-      score: takesFirst ? Math.max(0, player.score - 1) : player.score,
+      score: Math.max(0, player.score - (takesFirst ? 1 : 0) - dropPenalty),
+      storageTiles: player.storageTiles.filter((_, i) => !dropTiles.has(i)),
+      storageExpansions: player.storageExpansions.filter((_, i) => !dropExps.has(i)),
     };
     const players = state.players.map((p, i) => (i === pIdx ? updated : p));
-    const logEntry = `${player.name} passed${takesFirst ? ' (1st Player next round, -1 pt)' : ''}.`;
+    const logEntry = `${player.name} passed${takesFirst ? ' (1st Player next round, -1 pt)' : ''}${
+      dropPenalty > 0 ? `, discarding ${droppedTiles.length + droppedExps.length} hexagon(s) (-${dropPenalty} pts)` : ''
+    }.`;
     return advanceQgTurnOrRound(
       {
         ...state,
         players,
+        tower: [...state.tower, ...droppedTiles],
+        supplyExpansions: [...droppedExps, ...state.supplyExpansions],
         firstPlayerIndex: takesFirst ? pIdx : state.firstPlayerIndex,
         firstPlayerAvailable: takesFirst ? false : state.firstPlayerAvailable,
         turnNumber: state.turnNumber + 1,

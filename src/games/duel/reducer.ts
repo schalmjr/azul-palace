@@ -10,6 +10,7 @@ import {
   DUEL_MAX_BROKEN_SLOTS,
   DUEL_MAX_ROUNDS,
   DUEL_PATTERN_LINES,
+  DUEL_SPECIAL_ROW_POINTS,
   DUEL_STARTER_TABLETS,
   DUEL_STARTING_SCORE,
   gridToDomeCoord,
@@ -24,6 +25,7 @@ import {
   getMoonAccessibleCount,
   getValidTilingColumns,
   isDomeRowComplete,
+  takesFromLargeMoon,
 } from './rules';
 import type {
   DuelAction,
@@ -318,10 +320,9 @@ function placeTileOnCeilingAndScore(
       const otherThreeFilled = nextTiles.every((t, i) => i === specIdx || t !== null);
       if (otherThreeFilled) {
         const domeRow = Math.floor(domeIndex / 3);
-        const domeCol = domeIndex % 3;
         const specRow = domeRow * 2 + Math.floor(specIdx / 2);
-        const specCol = domeCol * 2 + (specIdx % 2);
-        const specPts = computeDuelPlacementScore(updated, specRow, specCol);
+        // Special tiles score the points printed for their row, never adjacency
+        const specPts = DUEL_SPECIAL_ROW_POINTS[specRow];
 
         const withSpecTiles = [...nextTiles] as typeof nextTiles;
         withSpecTiles[specIdx] = 'special';
@@ -382,45 +383,31 @@ function runDomeTilingPhase(
       if (line.count === 0 || line.color === null) continue;
 
       const color = line.color;
-      let canScoreRow = line.count === line.capacity;
-      let spentChipIndices: number[] | null = null;
-
-      // If started but incomplete, check if Bonus Chips can finish it AND it has a valid ceiling target!
-      if (!canScoreRow) {
-        const missing = line.capacity - line.count;
-        const validColsNow = getValidTilingColumns(player, r, color);
-        if (validColsNow.length > 0) {
-          const chipsNeeded = findBonusChipsToComplete(player.bonusChips, color, missing);
-          if (chipsNeeded) {
-            canScoreRow = true;
-            spentChipIndices = chipsNeeded;
-          }
-        }
-      }
-
-      if (!canScoreRow) continue;
-
       const validCols = getValidTilingColumns(player, r, color);
+
       if (validCols.length === 0) {
-        if (!isDomeRowComplete(player, r)) {
-          // Official rule: dome row isn't full yet, so tiles stay on the line for next round!
-          continue;
-        }
-        // All 3 domes in this row exist with no matching/joker space -> 1 tile breaks, rest to tower!
+        // The row can still get a dome with room for this color, so the tiles wait on the line
+        if (!isDomeRowComplete(player, r)) continue;
+
+        // All 3 domes are placed and none has room: every tile on the line breaks, complete or not.
+        // Broken Tiles holds 4; the rest go to the Tower.
         const nextLines = player.lines.map((l, idx) =>
           idx === r ? { ...l, color: null, count: 0 } : l
         );
+        const moved = Math.min(line.count, DUEL_MAX_BROKEN_SLOTS - player.brokenTiles.length);
         const nextBroken = [...player.brokenTiles];
-        if (nextBroken.length < DUEL_MAX_BROKEN_SLOTS) {
-          nextBroken.push(color);
-        } else {
-          tower.push(color);
-        }
-        for (let i = 0; i < line.count - 1; i++) tower.push(color);
+        for (let i = 0; i < line.count; i++) (i < moved ? nextBroken : tower).push(color);
         player = { ...player, lines: nextLines, brokenTiles: nextBroken };
         players = pIdx === 0 ? [player, players[1]] : [players[0], player];
-        logs.push(`${player.name}'s row ${r + 1} (${color}) had no valid ceiling slot — 1 tile broke!`);
+        logs.push(`${player.name}'s row ${r + 1} (${color}) had no valid ceiling slot: ${line.count} tile(s) broke!`);
         continue;
+      }
+
+      // Started but incomplete: Bonus Chips can finish the line
+      let spentChipIndices: number[] | null = null;
+      if (line.count < line.capacity) {
+        spentChipIndices = findBonusChipsToComplete(player.bonusChips, color, line.capacity - line.count);
+        if (!spentChipIndices) continue;
       }
 
       // Spend Bonus Chips if used to finish this line
@@ -527,7 +514,7 @@ function finishRoundAfterTiling(state: DuelGameState): DuelGameState {
   let tower = [...state.tower];
   const logs = [...state.log];
 
-  // Sweep any tiles still left on factories (if both players passed early) into the Tower!
+  // Safety sweep for matches saved under the older rules, where players could pass with tiles left
   for (const f of state.factories) {
     if (f.sun.length > 0) tower.push(...f.sun);
     if (f.moon.length > 0) tower.push(...f.moon);
@@ -615,7 +602,6 @@ function finishRoundAfterTiling(state: DuelGameState): DuelGameState {
     prepNext(penalizedPlayers[1]),
   ];
 
-  // Ensure the round's starting player is marked if nobody drafted Large Factory next round
   const starter = state.firstPlayerIndex;
 
   return {
@@ -849,6 +835,70 @@ export function applyDuelPlaceDome(
   );
 }
 
+/** True when the player drawing face-down Dome-Plates may pay 1 more point for another one. */
+export function canDrawAnotherDuelDome(state: DuelGameState): boolean {
+  const draw = state.pendingDraw;
+  return (
+    state.phase === 'draw_dome' &&
+    draw !== undefined &&
+    !draw.revealed &&
+    state.domeDeck.length > 0 &&
+    state.players[draw.playerIndex].score >= 1
+  );
+}
+
+/** Pay 1 more point to draw another face-down Dome-Plate before looking at any of them. */
+export function applyDuelDrawAnotherDome(state: DuelGameState): DuelGameState {
+  const draw = state.pendingDraw;
+  if (!draw || !canDrawAnotherDuelDome(state)) return state;
+  const domeDeck = [...state.domeDeck];
+  const plate = domeDeck.pop()!;
+  const player = state.players[draw.playerIndex];
+  const updated: DuelPlayer = { ...player, score: player.score - 1 };
+  return {
+    ...state,
+    players: draw.playerIndex === 0 ? [updated, state.players[1]] : [state.players[0], updated],
+    domeDeck,
+    pendingDraw: { ...draw, plates: [...draw.plates, plate] },
+    log: [...state.log.slice(-40), `${player.name} spent 1 pt to draw another Dome-Plate.`],
+  };
+}
+
+function keepDrawnDome(state: DuelGameState, playerIndex: number, plate: DuelDomePlateDef): DuelGameState {
+  return {
+    ...state,
+    phase: 'place_dome',
+    pendingDraw: undefined,
+    pendingDome: { playerIndex, plate },
+  };
+}
+
+/** Stop drawing and look at the plates. A single plate goes straight to placement. */
+export function applyDuelRevealDrawnDomes(state: DuelGameState): DuelGameState {
+  const draw = state.pendingDraw;
+  if (state.phase !== 'draw_dome' || !draw || draw.revealed) return state;
+  if (draw.plates.length === 1) return keepDrawnDome(state, draw.playerIndex, draw.plates[0]);
+  return { ...state, pendingDraw: { ...draw, revealed: true } };
+}
+
+/**
+ * First pick: the plate to keep. Each later pick goes under the pile, below the ones returned before it.
+ * The last plate returns by itself since no order is left to choose.
+ */
+export function applyDuelPickDrawnDome(state: DuelGameState, index: number): DuelGameState {
+  const draw = state.pendingDraw;
+  if (state.phase !== 'draw_dome' || !draw || !draw.revealed || !draw.plates[index]) return state;
+  const picked = draw.plates[index];
+  const plates = draw.plates.filter((_, i) => i !== index);
+  const kept = draw.kept ?? picked;
+  const returned = draw.kept ? [picked] : [];
+  if (plates.length === 1) returned.push(plates.pop()!);
+  // The pile is drawn from its end, so its bottom is the start of the array
+  const domeDeck = [...returned.reverse(), ...state.domeDeck];
+  if (plates.length === 0) return keepDrawnDome({ ...state, domeDeck }, draw.playerIndex, kept);
+  return { ...state, domeDeck, pendingDraw: { ...draw, plates, kept } };
+}
+
 /**
  * Finish stacking leftover tiles onto a Small Factory's Moon side.
  * `orderedLeftovers[orderedLeftovers.length - 1]` sits on TOP of the Moon stack!
@@ -958,7 +1008,7 @@ export function applyDuelAction(state: DuelGameState, action: DuelAction): DuelG
       phase: 'place_dome',
       players,
       domeMarket,
-      pendingDome: { playerIndex: pIdx, plate, pointCost: 0 },
+      pendingDome: { playerIndex: pIdx, plate },
     };
 
     if (player.isAI) {
@@ -987,20 +1037,26 @@ export function applyDuelAction(state: DuelGameState, action: DuelAction): DuelG
     const players: [DuelPlayer, DuelPlayer] =
       pIdx === 0 ? [updated, state.players[1]] : [state.players[0], updated];
 
-    const pendingState: DuelGameState = {
+    const paidState: DuelGameState = {
       ...state,
-      phase: 'place_dome',
       players,
       domeDeck: nextDeck,
-      pendingDome: { playerIndex: pIdx, plate, pointCost: 1 },
       log: [...state.log.slice(-40), `${player.name} spent 1 pt to draw a Dome-Plate from the deck.`],
     };
 
     if (player.isAI) {
       const choice = chooseBestDomePlacement(updated, plate);
-      return applyDuelPlaceDome(pendingState, choice.domeSlot, choice.rotation);
+      return applyDuelPlaceDome(
+        { ...paidState, phase: 'place_dome', pendingDome: { playerIndex: pIdx, plate } },
+        choice.domeSlot,
+        choice.rotation
+      );
     }
-    return pendingState;
+    return {
+      ...paidState,
+      phase: 'draw_dome',
+      pendingDraw: { playerIndex: pIdx, plates: [plate], revealed: false, kept: null },
+    };
   }
 
   if (action.kind === 'draft_sun') {
@@ -1013,31 +1069,14 @@ export function applyDuelAction(state: DuelGameState, action: DuelAction): DuelG
     }
 
     const leftovers = f.sun.filter((t) => t !== action.color);
-    let largeFactoryHasFirstToken = state.largeFactoryHasFirstToken;
-    let firstPlayerIndex = state.firstPlayerIndex;
-    let tookFirstToken = false;
-
-    if (f.isLarge && largeFactoryHasFirstToken) {
-      largeFactoryHasFirstToken = false;
-      firstPlayerIndex = pIdx;
-      tookFirstToken = true;
-    }
-
     const placed = placeDraftedTilesOnPlayer(player, action.color, picked.length, action.targetLine);
-    const updatedSelf: DuelPlayer = {
-      ...placed.player,
-      hasFirstPlayerToken: tookFirstToken ? true : placed.player.hasFirstPlayerToken,
-    };
-    const otherPlayer: DuelPlayer = tookFirstToken
-      ? { ...state.players[1 - pIdx], hasFirstPlayerToken: false }
-      : state.players[1 - pIdx];
     const players: [DuelPlayer, DuelPlayer] =
-      pIdx === 0 ? [updatedSelf, otherPlayer] : [otherPlayer, updatedSelf];
+      pIdx === 0 ? [placed.player, state.players[1]] : [state.players[0], placed.player];
 
     const targetLabel = action.targetLine === 'broken' ? 'Broken Tiles' : `Line ${action.targetLine + 1}`;
     const logEntry = `${player.name} drafted ${picked.length} ${action.color} from ${
       f.isLarge ? 'Large Factory' : `Factory ${action.factoryIndex + 1}`
-    } Sun → ${targetLabel}${tookFirstToken ? ' [1st Player -2]' : ''}.`;
+    } Sun → ${targetLabel}.`;
 
     const distinctLeftovers = new Set(leftovers).size;
 
@@ -1050,8 +1089,6 @@ export function applyDuelAction(state: DuelGameState, action: DuelAction): DuelG
         ...state,
         phase: 'stack_moon',
         players,
-        firstPlayerIndex,
-        largeFactoryHasFirstToken,
         factories: factoriesClearedSun,
         tower: [...state.tower, ...placed.overflowToTower],
         pendingStack: {
@@ -1086,8 +1123,6 @@ export function applyDuelAction(state: DuelGameState, action: DuelAction): DuelG
       {
         ...state,
         players,
-        firstPlayerIndex,
-        largeFactoryHasFirstToken,
         factories,
         tower: [...state.tower, ...placed.overflowToTower],
         turnNumber: state.turnNumber + 1,
@@ -1125,17 +1160,26 @@ export function applyDuelAction(state: DuelGameState, action: DuelAction): DuelG
       };
     });
 
+    // Official rule: the first player to take tiles from the Large Factory's MOON takes the Starting Player tile
+    const tookFirstToken = state.largeFactoryHasFirstToken && takesFromLargeMoon(state.factories, action.color);
     const placed = placeDraftedTilesOnPlayer(player, action.color, takenCount, action.targetLine);
+    const updatedSelf: DuelPlayer = tookFirstToken
+      ? { ...placed.player, hasFirstPlayerToken: true }
+      : placed.player;
     const players: [DuelPlayer, DuelPlayer] =
-      pIdx === 0 ? [placed.player, state.players[1]] : [state.players[0], placed.player];
+      pIdx === 0 ? [updatedSelf, state.players[1]] : [state.players[0], updatedSelf];
 
     const targetLabel = action.targetLine === 'broken' ? 'Broken Tiles' : `Line ${action.targetLine + 1}`;
-    const logEntry = `${player.name} collected ${takenCount} ${action.color} from Moon stacks → ${targetLabel}.`;
+    const logEntry = `${player.name} collected ${takenCount} ${action.color} from Moon stacks → ${targetLabel}${
+      tookFirstToken ? ' [1st Player -2]' : ''
+    }.`;
 
     return advanceDuelTurn(
       {
         ...state,
         players,
+        firstPlayerIndex: tookFirstToken ? pIdx : state.firstPlayerIndex,
+        largeFactoryHasFirstToken: state.largeFactoryHasFirstToken && !tookFirstToken,
         factories,
         tower: [...state.tower, ...placed.overflowToTower],
         turnNumber: state.turnNumber + 1,

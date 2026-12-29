@@ -23,7 +23,7 @@ export const QgRulesModal: React.FC<QgRulesModalProps> = ({ open, onClose }) => 
         },
         {
           title: '3. Plantar no Jardim & Pagar Custos',
-          body: 'Para plantar um hexágono (ou Expansão) de custo N (1..6), ele próprio conta como 1; os N-1 restantes são pagos descartando peças do armazém da mesma cor (símbolos distintos) ou do mesmo símbolo (cores distintas) — Curingas (🃏) substituem qualquer peça! Regra de vizinhança: hexágonos adjacentes devem compartilhar Cor OU Símbolo, mas NUNCA podem ser idênticos.',
+          body: 'Para plantar um hexágono (ou Expansão) de custo N (1..6), ele próprio conta como 1; os N-1 restantes são pagos descartando peças do armazém da mesma cor (símbolos distintos) ou do mesmo símbolo (cores distintas) — Curingas (🃏) substituem qualquer peça! Regra de vizinhança: um hexágono com vizinhos deve ter a Cor OU o Símbolo de pelo menos um deles, e nenhum grupo conectado de mesma Cor ou mesmo Símbolo pode ter dois hexágonos idênticos. Ao passar, você pode descartar hexágonos do armazém perdendo o valor de cada um.',
         },
         {
           title: '4. Cercar Ornamentos para Ganhar Curingas!',
@@ -45,7 +45,7 @@ export const QgRulesModal: React.FC<QgRulesModalProps> = ({ open, onClose }) => 
         },
         {
           title: '3. Plant in Your Garden & Pay Costs',
-          body: 'To place a tile (or Expansion) of cost N (1–6), it counts as 1 toward itself; pay the remaining N−1 by discarding stored tiles of the same color (different patterns) or same pattern (different colors) — Jokers (🃏) fill any gap! Adjacency rule: touching hexes must share Color OR Pattern, and identical tiles can NEVER touch.',
+          body: 'To place a tile (or Expansion) of cost N (1–6), it counts as 1 toward itself; pay the remaining N−1 by discarding stored tiles of the same color (different patterns) or same pattern (different colors) — Jokers (🃏) fill any gap! Adjacency rule: a hex with neighbors must share Color OR Pattern with at least one of them, and no connected group of one Color or one Pattern may hold two identical hexes. When you pass, you may discard stored hexes, losing the value of each.',
         },
         {
           title: '4. Surround Features for Free Jokers!',

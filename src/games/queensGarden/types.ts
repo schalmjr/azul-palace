@@ -141,4 +141,9 @@ export type QgAction =
   | { kind: 'place_tile'; tileIndex: number; targetKey: string }
   | { kind: 'place_expansion'; expansionIndex: number; dockIndex: number; petalIndex?: number }
   | { kind: 'buy_facedown_expansion'; dockIndex: number }
-  | { kind: 'pass' };
+  | {
+      kind: 'pass';
+      /** Stored hexagons to give up while passing, each costing its pattern value in points. */
+      discardTiles?: number[];
+      discardExpansions?: number[];
+    };

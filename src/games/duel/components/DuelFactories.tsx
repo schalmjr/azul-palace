@@ -92,7 +92,6 @@ export const DuelFactories: React.FC<DuelFactoriesProps> = ({
                   <span className="text-[10px] font-bold uppercase text-amber-300">
                     ☀️ {pt ? 'Fábrica Grande — Sol' : 'Large Factory — Sun'}
                   </span>
-                  {state.largeFactoryHasFirstToken && <DuelFirstPlayerBadge compact />}
                 </div>
                 {sunGroups.length === 0 ? (
                   <span className="text-[11px] italic opacity-60" style={{ color: 'var(--text-muted)' }}>
@@ -138,9 +137,12 @@ export const DuelFactories: React.FC<DuelFactoriesProps> = ({
 
               {/* Large Moon Side (Unstacked — all colors accessible!) */}
               <div className="space-y-1.5 sm:border-l sm:border-white/10 sm:pl-2.5">
-                <span className="text-[10px] font-bold uppercase text-sky-300">
-                  🌙 {pt ? 'Lua Grande (todas acessíveis)' : 'Large Moon (unstacked)'}
-                </span>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-bold uppercase text-sky-300">
+                    🌙 {pt ? 'Lua Grande (todas acessíveis)' : 'Large Moon (unstacked)'}
+                  </span>
+                  {state.largeFactoryHasFirstToken && <DuelFirstPlayerBadge compact />}
+                </div>
                 {moonGroups.length === 0 ? (
                   <span className="text-[11px] italic opacity-60 block" style={{ color: 'var(--text-muted)' }}>
                     {pt ? 'Vazio' : 'Empty'}

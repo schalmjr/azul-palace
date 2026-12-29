@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocale } from '../../../i18n';
 import {
   axialToPixel,
@@ -40,7 +40,7 @@ interface QgGardenBoardProps {
   onPlaceTile: (tileIndex: number, targetKey: string) => void;
   onPlaceExpansion: (expansionIndex: number, dockIndex: number) => void;
   onBuyFacedownExpansion: (dockIndex: number) => void;
-  onPass: () => void;
+  onPass: (discardTiles?: number[], discardExpansions?: number[]) => void;
 }
 
 const HEX_R = 23;
@@ -87,6 +87,17 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
   const coachExpIdx = coachAction?.kind === 'place_expansion' ? coachAction.expansionIndex : null;
   const coachPass = coachAction?.kind === 'pass';
 
+  // Ids of the stored hexagons marked to be given up while passing; null while that choice is closed
+  const [discarding, setDiscarding] = useState<string[] | null>(null);
+  useEffect(() => setDiscarding(null), [state.turnNumber, state.currentPlayerIndex]);
+  const storedHexes = [...player.storageTiles, ...player.storageExpansions];
+  const canDiscard = interactive && !player.passed && storedHexes.length > 0;
+  const discardCost = storedHexes
+    .filter((h) => discarding?.includes(h.id))
+    .reduce((sum, h) => sum + QG_PATTERN_VALUE[h.pattern], 0);
+  const pickIndices = (items: readonly { id: string }[]) =>
+    items.flatMap((h, i) => (discarding?.includes(h.id) ? [i] : []));
+
   return (
     <section
       aria-label={pt ? `Jardim de ${player.name}` : `${player.name}'s Royal Garden`}
@@ -127,11 +138,22 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {canDiscard && (
+            <button
+              type="button"
+              onClick={() => setDiscarding(discarding ? null : [])}
+              aria-expanded={discarding !== null}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer hover:brightness-110"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+            >
+              {pt ? 'Passar e descartar…' : 'Pass and discard…'}
+            </button>
+          )}
           {interactive && !player.passed && (
             <button
               type="button"
-              onClick={onPass}
+              onClick={() => onPass()}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer hover:brightness-110 ${
                 coachPass ? 'ring-2 ring-cyan-300 animate-pulse' : ''
               }`}
@@ -153,6 +175,51 @@ export const QgGardenBoard: React.FC<QgGardenBoardProps> = ({
           </span>
         </div>
       </div>
+
+      {canDiscard && discarding !== null && (
+        <div
+          className="rounded-xl border p-2.5 space-y-2"
+          style={{ background: 'rgba(225, 29, 72, 0.08)', borderColor: 'rgba(244, 63, 94, 0.55)' }}
+        >
+          <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+            {pt
+              ? 'Escolha o que descartar ao passar. Cada hexágono custa o valor do seu símbolo.'
+              : 'Choose what to discard as you pass. Each hexagon costs its pattern value.'}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {storedHexes.map((hex) => {
+              const marked = discarding.includes(hex.id);
+              return (
+                <button
+                  key={hex.id}
+                  type="button"
+                  aria-pressed={marked}
+                  aria-label={`${pt ? 'Descartar' : 'Discard'} ${
+                    pt ? QG_COLOR_VISUALS[hex.color].pt : QG_COLOR_VISUALS[hex.color].en
+                  } ${QG_PATTERN_VALUE[hex.pattern]}`}
+                  onClick={() =>
+                    setDiscarding(marked ? discarding.filter((id) => id !== hex.id) : [...discarding, hex.id])
+                  }
+                  className={`rounded-xl p-1 border cursor-pointer ${marked ? 'ring-2 ring-rose-400' : ''}`}
+                  style={{ borderColor: marked ? '#fb7185' : 'var(--border-subtle)' }}
+                >
+                  <QgHexTileSvg color={hex.color} pattern={hex.pattern} size="sm" />
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            disabled={discarding.length === 0}
+            onClick={() => onPass(pickIndices(player.storageTiles), pickIndices(player.storageExpansions))}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold border border-rose-400/60 text-rose-300 cursor-pointer disabled:opacity-40"
+          >
+            {pt
+              ? `Descartar ${discarding.length} (-${discardCost} pts) e passar`
+              : `Discard ${discarding.length} (-${discardCost} pts) and pass`}
+          </button>
+        </div>
+      )}
 
       {/* Interactive 7-Flower Gosper Axial Hex Garden SVG */}
       <div

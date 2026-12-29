@@ -1,11 +1,15 @@
 import type { AIDifficulty } from '../../types/game';
+import { shuffleSeeded } from '../../engine/constants';
+import { chooseByLookahead } from '../lookahead';
+import { applyQgAction } from './reducer';
 import { getHexNeighbors, QG_PATTERN_VALUE, QG_ROUND_WHEEL } from './hex';
 import {
+  computeQgFinalBreakdown,
   findBestPayment,
   getLegalQgActions,
   previewAcquire,
 } from './rules';
-import type { QgAction, QgColor, QgGameState, QgPattern } from './types';
+import type { QgAction, QgColor, QgGameState, QgPattern, QgPlayer } from './types';
 
 export interface QgCoachAdvice {
   action: QgAction;
@@ -46,6 +50,9 @@ const PATTERN_PT: Record<QgPattern, string> = {
   star: 'Estrela (5)',
   mosaic: 'Mosaico (6)',
 };
+
+/** How far off the Apprentice's judgement of a move can be. Larger means more mistakes. */
+const APPRENTICE_NOISE = 16;
 
 function scoreQgAction(state: QgGameState, action: QgAction, difficulty: AIDifficulty): number {
   const player = state.players[state.currentPlayerIndex];
@@ -137,9 +144,68 @@ function scoreQgAction(state: QgGameState, action: QgAction, difficulty: AIDiffi
   return openEmpty <= 3 && state.round <= 3 ? 3.5 : -8.0;
 }
 
+/** Rough worth of a player's position between rounds: points if the match ended now, plus useful storage. */
+function valueQgPlayer(state: QgGameState, player: QgPlayer): number {
+  if (state.phase === 'game_over') return player.score;
+  const now = computeQgFinalBreakdown(player);
+  return (
+    now.inGameScore +
+    now.colorGroupPoints +
+    now.patternGroupPoints +
+    now.sixGroupBonus +
+    player.jokers * 1.6 +
+    player.storageTiles.length * 1.2 +
+    player.storageExpansions.length * 2
+  );
+}
+
+function bestHeuristicQgAction(state: QgGameState): QgAction {
+  const actions = getLegalQgActions(state);
+  let best = actions[0];
+  let bestScore = -Infinity;
+  for (const action of actions) {
+    const s = scoreQgAction(state, action, 'master');
+    if (s > bestScore) {
+      bestScore = s;
+      best = action;
+    }
+  }
+  return best;
+}
+
+function chooseQgMasterAction(state: QgGameState, actions: QgAction[]): QgAction {
+  const me = state.currentPlayerIndex;
+  const others = state.players.length - 1;
+  // Bag and face-down expansions are reshuffled so Master cannot peek at them
+  const bag = shuffleSeeded(state.bag, state.rngState + state.turnNumber);
+  const stack = shuffleSeeded(state.roundStack, bag.rngState);
+  const world: QgGameState = {
+    ...state,
+    privacyHandoff: false,
+    players: state.players.map((p) => ({ ...p, isAI: true })),
+    bag: bag.items,
+    roundStack: stack.items,
+    rngState: stack.rngState,
+  };
+  return chooseByLookahead(
+    actions.map((move) => ({ move, score: scoreQgAction(state, move, 'master') })),
+    10,
+    {
+      worlds: [world],
+      heuristicWeight: 0.3,
+      apply: applyQgAction,
+      step: (s) => applyQgAction(s, bestHeuristicQgAction(s)),
+      done: (s) => s.phase === 'game_over' || s.round !== state.round,
+      value: (s) =>
+        s.players.reduce((sum, p, i) => sum + (i === me ? 1 : -1 / others) * valueQgPlayer(s, p), 0),
+    }
+  );
+}
+
 export function chooseQgAIAction(state: QgGameState, difficulty: AIDifficulty): QgAction {
   const actions = getLegalQgActions(state);
   if (actions.length <= 1) return actions[0];
+  if (difficulty === 'master') return chooseQgMasterAction(state, actions);
 
   let best = actions[0];
   let bestScore = -Infinity;
@@ -148,8 +214,8 @@ export function chooseQgAIAction(state: QgGameState, difficulty: AIDifficulty): 
     let s = scoreQgAction(state, actions[i], difficulty);
     if (difficulty === 'apprentice') {
       const jitter = (((state.rngState ^ ((i + 1) * 2654435761)) >>> 0) % 100) / 100;
-      s += jitter * 6.5;
-    } else if (difficulty === 'artisan') {
+      s += jitter * APPRENTICE_NOISE;
+    } else {
       const jitter = (((state.rngState ^ ((i + 1) * 1597334677)) >>> 0) % 100) / 100;
       s += jitter * 1.5;
     }

@@ -24,7 +24,7 @@ import {
   previewAcquire,
 } from '../rules';
 import { isValidQgState } from '../storage';
-import type { QgGameState, QgNewGameOptions, QgPlayer } from '../types';
+import type { QgGameState, QgHexTile, QgNewGameOptions, QgPlayer } from '../types';
 
 function makeOptions(overrides: Partial<QgNewGameOptions> = {}): QgNewGameOptions {
   return {
@@ -271,5 +271,67 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
       expect(state.finalBreakdowns).toHaveLength(cfg.playerCount);
       expect(state.winnerIndices.length).toBeGreaterThanOrEqual(1);
     }
+  });
+
+  it('needs a match with only one neighbor and never puts two identical hexagons in one group', () => {
+    const base = createQgGame(makeOptions({ mode: 'pass_and_play', seed: 5 }));
+    const garden = (tiles: Array<[string, QgHexTile['color'], QgHexTile['pattern']]>): QgPlayer => {
+      const cells = { ...base.players[0].cells };
+      tiles.forEach(([key, color, pattern]) => {
+        cells[key] = { ...cells[key], tile: { id: `g-${key}`, color, pattern } };
+      });
+      return { ...base.players[0], cells };
+    };
+
+    // (1,-1) touches (1,0) and (0,-1)
+    const mixed = garden([
+      ['1,0', 'blue', 'tree'],
+      ['0,-1', 'red', 'star'],
+    ]);
+    expect(canPlaceHexAt(mixed, '1,-1', 'blue', 'bird')).toBe(true); // matches the blue tree only
+    expect(canPlaceHexAt(mixed, '1,-1', 'green', 'flower')).toBe(false); // matches neither
+
+    // Blue chain (1,0) - (1,-1) - (0,-1): the next blue hexagon at (-1,0) joins the whole group
+    const chain = garden([
+      ['1,0', 'blue', 'tree'],
+      ['1,-1', 'blue', 'bird'],
+      ['0,-1', 'blue', 'star'],
+    ]);
+    expect(canPlaceHexAt(chain, '-1,0', 'blue', 'tree')).toBe(false); // identical one is not adjacent, but in the group
+    expect(canPlaceHexAt(chain, '-1,0', 'blue', 'flower')).toBe(true);
+
+    // Joining two groups that hold the same hexagon is not allowed either
+    const twoGroups = garden([
+      ['1,0', 'blue', 'tree'],
+      ['0,-1', 'blue', 'tree'],
+    ]);
+    expect(canPlaceHexAt(twoGroups, '1,-1', 'blue', 'bird')).toBe(false);
+  });
+
+  it('lets a passing player discard stored hexagons for their value', () => {
+    const base = createQgGame(makeOptions({ mode: 'pass_and_play', seed: 6 }));
+    const [a, b, c, ...bag] = base.bag;
+    const [exp, ...supply] = base.supplyExpansions;
+    const stored = [
+      { ...a, color: 'blue' as const, pattern: 'tree' as const },
+      { ...b, color: 'red' as const, pattern: 'star' as const },
+      { ...c, color: 'lime' as const, pattern: 'bird' as const },
+    ];
+    const state: QgGameState = {
+      ...base,
+      bag,
+      supplyExpansions: supply,
+      players: [
+        { ...base.players[0], storageTiles: stored, storageExpansions: [{ ...exp, pattern: 'butterfly' }] },
+        base.players[1],
+      ],
+    };
+    const next = applyQgAction(state, { kind: 'pass', discardTiles: [1], discardExpansions: [0] });
+    // -1 for passing first, -5 for the star, -3 for the butterfly expansion
+    expect(next.players[0].score).toBe(QG_STARTING_SCORE - 9);
+    expect(next.players[0].storageTiles).toEqual([stored[0], stored[2]]);
+    expect(next.players[0].storageExpansions).toEqual([]);
+    expect(next.supplyExpansions).toHaveLength(base.supplyExpansions.length);
+    expect(countTotalQgBagTiles(next)).toBe(QG_TOTAL_TILES);
   });
 });

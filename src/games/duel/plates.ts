@@ -24,6 +24,18 @@ export const DUEL_FIRST_PLAYER_PENALTY = 2;
 export const DUEL_BONUS_CHIPS_PER_ROUND = 2;
 
 /**
+ * Corner Dome-Plates (by slot) on the Corner Domes tablet. The rulebook says "3 or 8 points (as shown)"
+ * per filled corner; that the top corners give 3 and the harder bottom ones 8 is inferred.
+ */
+export const DUEL_CORNER_POINTS: Readonly<Record<number, number>> = { 0: 3, 2: 3, 6: 8, 8: 8 };
+
+/**
+ * Points printed at the right end of each ceiling row, scored when a Special tile lands there.
+ * The rulebook text only confirms row 2 = 2; reviews give a 1 to 6 range and row 5 = 5.
+ */
+export const DUEL_SPECIAL_ROW_POINTS: readonly number[] = [1, 2, 3, 4, 5, 6] as const;
+
+/**
  * 18 official-style 2×2 Dome-Plates:
  * - 9 'joker' plates (3 distinct colors + 1 rainbow joker space)
  * - 9 'special' plates (3 distinct colors + 1 auto-fill gold special space)
@@ -91,8 +103,8 @@ export const DUEL_SCORING_TABLETS: Record<DuelScoringTabletId, DuelScoringTablet
     icon: '◰',
     titleEn: 'Corner Domes',
     titlePt: 'Cúpulas de Canto',
-    descEn: '+8 pts for each fully tiled corner Dome-Plate',
-    descPt: '+8 pts por placa de cúpula de canto completa',
+    descEn: '+3 pts for each fully tiled top corner Dome-Plate, +8 for each bottom one',
+    descPt: '+3 pts por placa de canto superior completa, +8 por placa de canto inferior',
   },
   all_jokers: {
     id: 'all_jokers',
@@ -257,15 +269,12 @@ export function evaluateScoringTablet(player: DuelPlayer, tabletId: DuelScoringT
     }
 
     case 'corner_domes': {
-      const corners = [0, 2, 6, 8];
-      let filledCorners = 0;
-      for (const idx of corners) {
-        const dome = player.domes[idx];
-        if (dome && dome.tiles.every((t) => t !== null)) {
-          filledCorners++;
-        }
+      let points = 0;
+      for (const [slot, value] of Object.entries(DUEL_CORNER_POINTS)) {
+        const dome = player.domes[Number(slot)];
+        if (dome && dome.tiles.every((t) => t !== null)) points += value;
       }
-      return filledCorners * 8;
+      return points;
     }
 
     case 'all_jokers': {

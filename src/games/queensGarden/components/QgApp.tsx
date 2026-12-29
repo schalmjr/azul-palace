@@ -123,10 +123,10 @@ export const QgApp: React.FC<QgAppProps> = ({
     commitState(applyQgAction(state, { kind: 'buy_facedown_expansion', dockIndex }));
   };
 
-  const handlePass = () => {
+  const handlePass = (discardTiles: number[] = [], discardExpansions: number[] = []) => {
     if (!isHumanTurn) return;
     soundFx.playTileSelect();
-    commitState(applyQgAction(state, { kind: 'pass' }));
+    commitState(applyQgAction(state, { kind: 'pass', discardTiles, discardExpansions }));
   };
 
   const handleUndo = () => {

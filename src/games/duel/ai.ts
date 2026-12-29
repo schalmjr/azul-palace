@@ -1,12 +1,16 @@
 import type { AIDifficulty } from '../../types/game';
-import { chooseBestDomePlacement, chooseBestTilingColumn } from './reducer';
+import { shuffleSeeded } from '../../engine/constants';
+import { chooseByLookahead } from '../lookahead';
+import { DUEL_BONUS_CHIPS_PER_ROUND, DUEL_GRID_SIZE, evaluateScoringTablet, getCeilingTile } from './plates';
+import { applyDuelAction, chooseBestDomePlacement, chooseBestTilingColumn } from './reducer';
 import {
   computeBrokenTilePenalty,
   getLegalDuelActions,
   getMoonAccessibleCount,
   getValidTilingColumns,
+  takesFromLargeMoon,
 } from './rules';
-import type { DuelAction, DuelColor, DuelGameState, DuelRotation } from './types';
+import type { DuelAction, DuelColor, DuelGameState, DuelPlayer, DuelRotation } from './types';
 
 export interface DuelCoachAdvice {
   action: DuelAction;
@@ -42,12 +46,15 @@ export function chooseDuelAISetupDome(
   if (avail.length === 0) return { marketIndex: 0, domeSlot: 0, rotation: 0 };
   const chosen =
     difficulty === 'apprentice'
-      ? avail[state.rngState % avail.length]
+      ? avail[(state.rngState >>> 0) % avail.length]
       : avail.find((a) => a.plate.kind === 'joker') ?? avail[0];
 
   const placement = chooseBestDomePlacement(player, chosen.plate);
   return { marketIndex: chosen.idx, domeSlot: placement.domeSlot, rotation: placement.rotation };
 }
+
+/** How far off the Apprentice's judgement of a move can be. Larger means more mistakes. */
+const APPRENTICE_NOISE = 20;
 
 function scoreDuelAction(state: DuelGameState, action: DuelAction, difficulty: AIDifficulty): number {
   const player = state.players[state.currentPlayerIndex];
@@ -89,7 +96,9 @@ function scoreDuelAction(state: DuelGameState, action: DuelAction, difficulty: A
       : getMoonAccessibleCount(state.factories, action.color);
 
   const takesFirst =
-    action.kind === 'draft_sun' && action.factoryIndex === 0 && state.largeFactoryHasFirstToken;
+    action.kind === 'draft_moon' &&
+    state.largeFactoryHasFirstToken &&
+    takesFromLargeMoon(state.factories, action.color);
 
   if (action.targetLine === 'broken') {
     const prevPen = computeBrokenTilePenalty(player.brokenTiles.length);
@@ -130,15 +139,102 @@ function scoreDuelAction(state: DuelGameState, action: DuelAction, difficulty: A
     const revealsChip = state.factories.some(
       (f) => !f.isLarge && f.sun.length === 0 && f.moon.length > 0 && f.moon.every((t) => t === action.color)
     );
-    if (revealsChip && player.bonusTakenThisRound < 2) score += 1.6;
+    if (revealsChip && player.bonusTakenThisRound < DUEL_BONUS_CHIPS_PER_ROUND) score += 1.6;
   }
 
   return score;
 }
 
+/** Rough worth of a player's position between rounds: points, scoring tablets in reach, and work in progress. */
+function valueDuelPlayer(state: DuelGameState, player: DuelPlayer): number {
+  if (state.phase === 'game_over') return player.score;
+  const roundsLeft = 6 - state.round;
+  let value = player.score + player.bonusChips.length * 0.6;
+  for (const line of player.lines) {
+    if (line.count > 0) value += (line.count / line.capacity) * 3.5;
+  }
+  for (const dome of player.domes) {
+    if (!dome) continue;
+    value += dome.tiles.filter((t) => t !== null).length * 0.25 * roundsLeft;
+  }
+  for (const tablet of state.scoringTablets) {
+    value += evaluateScoringTablet(player, tablet) * (tablet === 'empty_specials' ? 0.4 : 1);
+    if (tablet !== 'complete_columns' && tablet !== 'complete_rows') continue;
+    // Partly filled columns and rows count for more the closer they are to scoring
+    for (let i = 0; i < DUEL_GRID_SIZE; i++) {
+      let filled = 0;
+      for (let j = 0; j < DUEL_GRID_SIZE; j++) {
+        const tile = tablet === 'complete_columns' ? getCeilingTile(player, j, i) : getCeilingTile(player, i, j);
+        if (tile !== null) filled++;
+      }
+      if (filled < DUEL_GRID_SIZE) {
+        value += (tablet === 'complete_columns' ? 7 : 3) * (filled / DUEL_GRID_SIZE) ** 2 * 0.7;
+      }
+    }
+  }
+  return value;
+}
+
+/** Copy for lookahead: the pile order, hidden chips and bag are reshuffled so Master cannot peek at them. */
+function imagineDuelWorld(state: DuelGameState, seed: number): DuelGameState {
+  const pile = shuffleSeeded(state.domeDeck, seed);
+  const bag = shuffleSeeded(state.bag, pile.rngState);
+  const hidden = state.factories.flatMap((f) => (f.bonusChip !== null && !f.bonusRevealed ? [f.bonusChip] : []));
+  const chips = shuffleSeeded([...hidden, ...state.bonusChipDeck], bag.rngState);
+  const chipPool = [...chips.items];
+  return {
+    ...state,
+    privacyHandoff: false,
+    players: [
+      { ...state.players[0], isAI: true },
+      { ...state.players[1], isAI: true },
+    ],
+    domeDeck: pile.items,
+    bag: bag.items,
+    factories: state.factories.map((f) =>
+      f.bonusChip !== null && !f.bonusRevealed ? { ...f, bonusChip: chipPool.pop()! } : f
+    ),
+    bonusChipDeck: chipPool,
+    rngState: chips.rngState,
+  };
+}
+
+function chooseDuelMasterAction(state: DuelGameState, actions: DuelAction[]): DuelAction {
+  const me = state.currentPlayerIndex;
+  return chooseByLookahead(
+    actions.map((move) => ({ move, score: scoreDuelAction(state, move, 'master') })),
+    12,
+    {
+      worlds: [1, 2].map((n) => imagineDuelWorld(state, state.rngState + state.turnNumber * 7919 + n)),
+      apply: applyDuelAction,
+      step: (s) => applyDuelAction(s, bestHeuristicDuelAction(s)),
+      done: (s) => s.phase !== 'play' || s.round !== state.round,
+      value: (s) =>
+        valueDuelPlayer(s, s.players[me]) -
+        valueDuelPlayer(s, s.players[1 - me]) +
+        (s.phase !== 'game_over' && s.firstPlayerIndex === me ? 1 : 0),
+    }
+  );
+}
+
+function bestHeuristicDuelAction(state: DuelGameState): DuelAction {
+  const actions = getLegalDuelActions(state);
+  let best = actions[0];
+  let bestScore = -Infinity;
+  for (const action of actions) {
+    const s = scoreDuelAction(state, action, 'master');
+    if (s > bestScore) {
+      bestScore = s;
+      best = action;
+    }
+  }
+  return best;
+}
+
 export function chooseDuelAIAction(state: DuelGameState, difficulty: AIDifficulty): DuelAction {
   const actions = getLegalDuelActions(state);
   if (actions.length <= 1) return actions[0];
+  if (difficulty === 'master') return chooseDuelMasterAction(state, actions);
 
   let best = actions[0];
   let bestScore = -Infinity;
@@ -147,8 +243,8 @@ export function chooseDuelAIAction(state: DuelGameState, difficulty: AIDifficult
     let s = scoreDuelAction(state, actions[i], difficulty);
     if (difficulty === 'apprentice') {
       const jitter = (((state.rngState ^ ((i + 1) * 2654435761)) >>> 0) % 100) / 100;
-      s += jitter * 6.0;
-    } else if (difficulty === 'artisan') {
+      s += jitter * APPRENTICE_NOISE;
+    } else {
       const jitter = (((state.rngState ^ ((i + 1) * 1597334677)) >>> 0) % 100) / 100;
       s += jitter * 1.4;
     }
@@ -210,8 +306,8 @@ export function getDuelCoachAdvice(state: DuelGameState): DuelCoachAdvice | null
     case 'pass':
       return {
         action,
-        reasonEn: 'Pass now to avoid taking unwanted tiles and head straight to Dome-Tiling.',
-        reasonPt: 'Passe agora para evitar peças indesejadas e avançar para a pontuação da Cúpula.',
+        reasonEn: 'No other action is possible, so pass and move on to Dome-Tiling.',
+        reasonPt: 'Nenhuma outra ação é possível: passe e avance para a pontuação da Cúpula.',
       };
   }
 }
