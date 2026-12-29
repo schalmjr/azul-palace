@@ -222,7 +222,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div
           role="tablist"
           aria-label={pt ? 'Edições de Azul' : 'Azul Editions'}
-          className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1.5 rounded-2xl border"
+          className="grid grid-cols-5 gap-1 p-1 sm:gap-1.5 sm:p-1.5 rounded-2xl border"
           style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
         >
           {PLAYABLE_EDITIONS.map((ed) => {
@@ -245,7 +245,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 id={`edition-tab-${ed.id}`}
                 aria-selected={active}
                 onClick={() => onSelectEdition(ed.id as PlayableEditionId)}
-                className={`relative px-2 py-2.5 rounded-xl text-left transition-all cursor-pointer flex items-center justify-between gap-1 ${
+                className={`relative min-w-0 px-0.5 pt-2 pb-1.5 sm:py-2.5 rounded-xl text-center transition-all cursor-pointer flex flex-col items-center gap-0.5 ${
                   active ? 'shadow-md' : 'opacity-75 hover:opacity-100'
                 }`}
                 style={{
@@ -253,22 +253,24 @@ export const HomePage: React.FC<HomePageProps> = ({
                   borderBottom: active ? '3px solid var(--accent-primary)' : '3px solid transparent',
                 }}
               >
-                <div className="min-w-0">
-                  <div className="text-[11px] font-bold truncate" style={{ color: 'var(--text-primary)' }}>
-                    <span className="mr-0.5" aria-hidden="true">
-                      {ed.icon}
-                    </span>
-                    {pt ? ed.shortTitlePt : ed.shortTitleEn}
-                  </div>
-                  <div className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>
-                    {ed.year}
-                  </div>
-                </div>
+                <span className="text-lg sm:text-xl leading-none" aria-hidden="true">
+                  {ed.icon}
+                </span>
+                <span
+                  className="text-[11px] font-bold max-w-full truncate leading-tight"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {pt ? ed.shortTitlePt : ed.shortTitleEn}
+                </span>
+                <span className="text-[10px] leading-none" style={{ color: 'var(--text-muted)' }}>
+                  {ed.year}
+                </span>
                 {hasSaved && (
                   <span
-                    className="w-2 h-2 rounded-full shrink-0"
+                    className="absolute top-1 right-1 w-2 h-2 rounded-full"
                     style={{ background: 'var(--accent-primary)' }}
-                    title={pt ? 'Partida em andamento' : 'Match in progress'}
+                    role="img"
+                    aria-label={pt ? 'Partida em andamento' : 'Match in progress'}
                   />
                 )}
               </button>
