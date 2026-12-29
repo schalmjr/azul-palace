@@ -147,6 +147,18 @@ describe('Azul Duel (2025) Engine', () => {
     expect(afterChip.factories[1].bonusChip).toBeNull();
   });
 
+  it('has 9 joker and 9 special Dome-Plates, each with its own combination of 3 colors', () => {
+    for (const kind of ['joker', 'special'] as const) {
+      const combos = DUEL_DOME_PLATES.filter((p) => p.kind === kind).map((p) => {
+        const colors = p.cells.filter((c) => c !== kind);
+        expect(new Set(colors).size).toBe(3);
+        return [...colors].sort().join();
+      });
+      expect(combos).toHaveLength(9);
+      expect(new Set(combos).size).toBe(9);
+    }
+  });
+
   it('supports Bonus Chip 2-matching and 3-any substitution, broken tile penalties (-1,-2,-3,-4), and Special Dome auto-fill scoring', () => {
     // 2 matching chips = 1 missing tile; 3 any chips = 1 missing tile
     expect(findBonusChipsToComplete(['blue', 'blue'], 'blue', 1)).toHaveLength(2);
@@ -163,7 +175,7 @@ describe('Azul Duel (2025) Engine', () => {
 
     // Special Dome auto-fill test
     const base = createDuelGame(makeOptions({ mode: 'pass_and_play', seed: 303 }));
-    const specialPlate = DUEL_DOME_PLATES.find((p) => p.id === 'dome-s1')!; // ['blue','cyan','red','special']
+    const specialPlate = { id: 'test-s', kind: 'special', cells: ['blue', 'cyan', 'red', 'special'] } as const;
     const placedDome = createPlacedDome(specialPlate, 0);
     // Pre-fill 'blue' (0,0) and 'cyan' (0,1); when 'red' lands on (1,0), 'special' at (1,1) MUST auto-fill and score!
     placedDome.tiles = ['blue', 'cyan', null, null];
@@ -209,8 +221,8 @@ describe('Azul Duel (2025) Engine', () => {
 
   it('evaluates all 8 official Scoring Tablets accurately', () => {
     const base = createDuelGame(makeOptions({ seed: 404 }));
-    const jPlate = createPlacedDome(DUEL_DOME_PLATES[0], 0); // ['blue','cyan','yellow','joker']
-    const sPlate = createPlacedDome(DUEL_DOME_PLATES[9], 0); // ['blue','cyan','red','special']
+    const jPlate = createPlacedDome({ id: 'test-j', kind: 'joker', cells: ['blue', 'cyan', 'yellow', 'joker'] }, 0);
+    const sPlate = createPlacedDome({ id: 'test-s', kind: 'special', cells: ['blue', 'cyan', 'red', 'special'] }, 0);
     // Fill every cell of all 9 domes (using jPlate on corners & sPlate in middle with top row filled)
     const fullJ = { ...jPlate, tiles: ['blue', 'cyan', 'yellow', 'red'] as typeof jPlate.tiles };
     const halfS = { ...sPlate, tiles: ['blue', 'cyan', null, null] as typeof sPlate.tiles }; // 1 empty special!
