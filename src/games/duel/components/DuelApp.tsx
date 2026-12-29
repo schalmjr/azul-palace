@@ -4,13 +4,17 @@ import { toggleLocale, useLocale } from '../../../i18n';
 import { chooseDuelAIAction, chooseDuelAISetupDome, getDuelCoachAdvice } from '../ai';
 import {
   applyDuelAction,
+  applyDuelDrawAnotherDome,
+  applyDuelPickDrawnDome,
   applyDuelPlaceDome,
+  applyDuelRevealDrawnDomes,
   applyDuelSetupDome,
   applyDuelStackMoon,
   applyDuelTilingChoice,
   dismissDuelHandoff,
   toggleDuelCoachHints,
 } from '../reducer';
+import { getLegalDuelActions } from '../rules';
 import { pushDuelUndoHistory } from '../storage';
 import type { DuelColor, DuelGameState, DuelNewGameOptions, DuelRotation } from '../types';
 import { DuelDomeMarket } from './DuelDomeMarket';
@@ -157,6 +161,21 @@ export const DuelApp: React.FC<DuelAppProps> = ({
     commitState(applyDuelAction(state, { kind: 'claim_dome_deck' }));
   };
 
+  const handleDrawAnotherDome = () => {
+    soundFx.playTileSelect();
+    commitState(applyDuelDrawAnotherDome(state));
+  };
+
+  const handleRevealDraw = () => {
+    soundFx.playTileSelect();
+    commitState(applyDuelRevealDrawnDomes(state));
+  };
+
+  const handlePickDrawn = (index: number) => {
+    soundFx.playTileSelect();
+    commitState(applyDuelPickDrawnDome(state, index));
+  };
+
   const handlePlaceDomeSlot = (slotIndex: number) => {
     if (!isHumanTurn) return;
     if (state.phase === 'setup_dome' && setupMarketIndex !== null) {
@@ -205,6 +224,9 @@ export const DuelApp: React.FC<DuelAppProps> = ({
           ? state.domeMarket[setupMarketIndex]
           : null
       : null;
+
+  const mustPass =
+    isHumanTurn && state.phase === 'play' && getLegalDuelActions(state).some((a) => a.kind === 'pass');
 
   const activeCoachAction = showCoachMove && coachAdvice ? coachAdvice.action : null;
 
@@ -346,6 +368,10 @@ export const DuelApp: React.FC<DuelAppProps> = ({
                         ? 'Gire a placa se quiser e toque em qualquer espaço vazio 2×2 do seu teto.'
                         : 'Rotate if desired and tap any empty 2×2 ceiling slot to install.'
                     )
+                  ) : state.phase === 'draw_dome' ? (
+                    pt
+                      ? 'Comprando Placas de Cúpula do baralho fechado.'
+                      : 'Buying Dome-Plates from the face-down deck.'
                   ) : state.phase === 'place_dome' ? (
                     pt
                       ? 'Instale sua Placa de Cúpula: gire 90° e toque em um espaço vazio 2×2!'
@@ -360,6 +386,10 @@ export const DuelApp: React.FC<DuelAppProps> = ({
                       : `Dome-Tiling — tap a highlighted space in Row ${state.pendingTiling.rowIndex + 1} to place your tile!`
                   ) : currentPlayer.isAI ? (
                     pt ? `${currentPlayer.name} está planejando a jogada…` : `${currentPlayer.name} is planning a move…`
+                  ) : mustPass ? (
+                    pt
+                      ? 'Nenhuma ação possível: passe para encerrar sua rodada.'
+                      : 'No action is possible: pass to end your round.'
                   ) : selectedDraft ? (
                     pt
                       ? `Toque em uma Linha (1–6) ou Peças Quebradas para colocar ${selectedDraft.count} peça(s).`
@@ -424,6 +454,10 @@ export const DuelApp: React.FC<DuelAppProps> = ({
                   }}
                   onClaimMarket={handleClaimMarketDome}
                   onClaimDeck={handleClaimDeckDome}
+                  interactiveDraw={isHumanTurn && state.phase === 'draw_dome'}
+                  onDrawAnother={handleDrawAnotherDome}
+                  onRevealDraw={handleRevealDraw}
+                  onPickDrawn={handlePickDrawn}
                 />
 
                 <DuelFactories

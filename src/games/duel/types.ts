@@ -51,7 +51,7 @@ export interface DuelPatternLine {
 
 export interface DuelFactory {
   id: number;
-  /** Factory 0 is the Large Factory (5 tiles, unstacked Moon, holds First Player token). */
+  /** Factory 0 is the Large Factory (5 tiles, unstacked Moon whose first taker gets the First Player token). */
   isLarge: boolean;
   /** Tiles currently on the Day (Sun) side. */
   sun: DuelColor[];
@@ -97,9 +97,17 @@ export interface DuelPlayer {
 export interface DuelPendingDomePlace {
   playerIndex: number;
   plate: DuelDomePlateDef;
-  /** If drawn from the face-down deck, extra plates to return to the bottom after picking one. */
-  deckOptions?: DuelDomePlateDef[];
-  pointCost: number;
+}
+
+/** Face-down Dome-Plates being bought from the pile at 1 pt each (keep one, return the rest). */
+export interface DuelPendingDomeDraw {
+  playerIndex: number;
+  /** Plates drawn and not yet kept or returned. */
+  plates: DuelDomePlateDef[];
+  /** Fronts stay hidden until the player stops drawing. */
+  revealed: boolean;
+  /** Plate the player keeps; the others then go under the pile in the order picked. */
+  kept: DuelDomePlateDef | null;
 }
 
 export interface DuelPendingStackOrder {
@@ -134,6 +142,7 @@ export interface DuelFinalBreakdown {
 export type DuelPhase =
   | 'setup_dome'
   | 'play'
+  | 'draw_dome'
   | 'place_dome'
   | 'stack_moon'
   | 'tiling_choice'
@@ -151,7 +160,7 @@ export interface DuelGameState {
   firstPlayerIndex: 0 | 1;
   /** Setup dome draft tracker: Player 2 picks first, then Player 1. */
   setupDomesRemaining: number;
-  /** 5 Factories: index 0 is Large (Sun 5 + 1st player), indices 1..4 are Small (Sun 4 + face-down chip). */
+  /** 5 Factories: index 0 is Large (Sun 5, 1st player token on its Moon), indices 1..4 are Small (Sun 4 + face-down chip). */
   factories: DuelFactory[];
   /** True while the Starting Player token still sits on the Large Factory. */
   largeFactoryHasFirstToken: boolean;
@@ -168,6 +177,7 @@ export interface DuelGameState {
   /** Discarded colored tiles in the Tower. */
   tower: DuelColor[];
   /** Active interactive sub-step payloads. */
+  pendingDraw?: DuelPendingDomeDraw;
   pendingDome?: DuelPendingDomePlace;
   pendingStack?: DuelPendingStackOrder;
   pendingTiling?: DuelPendingTilingChoice;

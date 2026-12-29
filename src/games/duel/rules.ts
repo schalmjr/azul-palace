@@ -41,6 +41,11 @@ export function getMoonAccessibleCount(factories: readonly DuelFactory[], color:
   return total;
 }
 
+/** True when collecting `color` from the Moon side would include tiles from the Large Factory's Moon. */
+export function takesFromLargeMoon(factories: readonly DuelFactory[], color: DuelColor): boolean {
+  return factories.some((f) => f.isLarge && f.moon.includes(color));
+}
+
 /** Distinct colors currently collectible from the Moon side across all 5 factories. */
 export function getMoonAvailableColors(factories: readonly DuelFactory[]): DuelColor[] {
   return DUEL_COLORS.filter((c) => getMoonAccessibleCount(factories, c) > 0);
@@ -214,15 +219,8 @@ export function getLegalDuelActions(state: DuelGameState): DuelAction[] {
     }
   }
 
-  // 5. Official rule: you may only pass if you have spent your Dome-Plate tokens (or no domes available)
-  //    AND no mandatory tiles remain OR you choose to pass after domes are placed!
-  //    Specifically in Azul Duel, players must draft their 2 dome plates during Rounds 1-4 before passing.
-  const canStillDraftDome =
-    player.domeTokensLeft > 0 &&
-    hasOpenDomeSlot &&
-    (state.domeMarket.some((d) => d !== null) || (state.domeDeck.length > 0 && player.score >= 1));
-
-  if (!canStillDraftDome) {
+  // 5. Official rule: you pass only when none of the four actions is possible, and never otherwise.
+  if (actions.length === 0) {
     actions.push({ kind: 'pass' });
   }
 

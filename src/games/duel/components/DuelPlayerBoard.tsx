@@ -4,6 +4,7 @@ import {
   DUEL_BROKEN_SLOT_PENALTIES,
   DUEL_DOME_SLOTS,
   DUEL_GRID_SIZE,
+  DUEL_SPECIAL_ROW_POINTS,
   rotateDomeCells,
 } from '../plates';
 import {
@@ -170,7 +171,7 @@ export const DuelPlayerBoard: React.FC<DuelPlayerBoardProps> = ({
 
       {/* Main Grid: 6 Pattern Lines (Left) aligned row-for-row with 3×3 Dome Ceiling / 6×6 Grid (Right) */}
       <div className="overflow-x-auto pb-1">
-        <div className="grid grid-cols-[minmax(145px,1fr)_auto] gap-2 sm:gap-3 items-stretch min-w-[330px]">
+        <div className="grid grid-cols-[minmax(128px,1fr)_auto] sm:grid-cols-[minmax(170px,1fr)_auto] gap-1.5 sm:gap-3 items-stretch min-w-[304px]">
           {/* Left: 6 Sun Pattern Lines */}
           <div className="flex flex-col justify-between gap-1.5">
             {player.lines.map((line, rIdx) => {
@@ -196,7 +197,7 @@ export const DuelPlayerBoard: React.FC<DuelPlayerBoardProps> = ({
                   disabled={!legalTarget}
                   onClick={() => legalTarget && onPlaceDraftLine(rIdx)}
                   aria-label={`${pt ? 'Linha' : 'Line'} ${rIdx + 1} (${line.count}/${line.capacity})`}
-                  className={`h-[34px] sm:h-[38px] rounded-xl border px-1.5 flex items-center justify-between gap-1 transition-all ${
+                  className={`relative h-[34px] sm:h-[38px] rounded-xl border px-1 sm:px-1.5 flex items-center justify-between gap-1 transition-all ${
                     legalTarget
                       ? 'cursor-pointer ring-2 ring-amber-400 hover:brightness-110 shadow'
                       : 'cursor-default'
@@ -210,14 +211,14 @@ export const DuelPlayerBoard: React.FC<DuelPlayerBoardProps> = ({
                     <span className="text-[10px] font-mono font-bold opacity-60 w-3">{rIdx + 1}</span>
                     {chipReady && (
                       <span
-                        className="text-[9px] font-bold px-1 rounded bg-emerald-600/80 text-white"
+                        className="absolute -bottom-1.5 left-3 text-[9px] font-bold leading-tight px-1 rounded bg-emerald-700 text-white"
                         title={pt ? 'Fichas Bônus podem completar esta linha!' : 'Bonus Chips will auto-complete this line!'}
                       >
                         ½✓
                       </span>
                     )}
                     {legalTarget && (
-                      <span className="text-[9px] font-extrabold text-amber-300">
+                      <span className="absolute -top-1.5 left-3 px-1 rounded-full bg-slate-900 text-[9px] font-extrabold leading-tight text-amber-300">
                         +{placedPreview}
                         {brokenPreview > 0 && <span className="text-rose-400"> (-{brokenPreview})</span>}
                       </span>
@@ -231,10 +232,10 @@ export const DuelPlayerBoard: React.FC<DuelPlayerBoardProps> = ({
                       return (
                         <span
                           key={sIdx}
-                          className="w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center border border-dashed border-slate-500/40"
+                          className="w-4 h-4 sm:w-6 sm:h-6 rounded-full flex items-center justify-center border border-dashed border-slate-500/40"
                         >
                           {isFilled && line.color ? (
-                            <DuelTile type={line.color} size="xs" />
+                            <DuelTile type={line.color} size="xs" className="max-sm:scale-[0.76]" />
                           ) : null}
                         </span>
                       );
@@ -246,7 +247,7 @@ export const DuelPlayerBoard: React.FC<DuelPlayerBoardProps> = ({
           </div>
 
           {/* Right: 3×3 Dome-Plate Ceiling (= 6×6 Grid aligned with the 6 Pattern Lines!) */}
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 gap-1 sm:gap-1.5">
             {Array.from({ length: DUEL_DOME_SLOTS }).map((_, domeIdx) => {
               const dome = player.domes[domeIdx];
               const domeRow = Math.floor(domeIdx / 3);
@@ -261,7 +262,7 @@ export const DuelPlayerBoard: React.FC<DuelPlayerBoardProps> = ({
                     disabled={!canDropHere}
                     onClick={() => canDropHere && onPlaceDomeSlot(domeIdx)}
                     aria-label={`${pt ? 'Espaço de Cúpula' : 'Dome Slot'} ${domeIdx + 1}`}
-                    className={`w-[68px] sm:w-[76px] h-[74px] sm:h-[82px] rounded-xl border-2 border-dashed flex flex-col items-center justify-center transition-all ${
+                    className={`w-[54px] sm:w-[76px] h-[74px] sm:h-[82px] rounded-xl border-2 border-dashed flex flex-col items-center justify-center transition-all ${
                       canDropHere
                         ? 'cursor-pointer border-amber-400 bg-amber-400/15 hover:bg-amber-400/25 ring-2 ring-amber-300/60'
                         : 'border-slate-600/50 bg-black/20 opacity-50 cursor-default'
@@ -277,7 +278,7 @@ export const DuelPlayerBoard: React.FC<DuelPlayerBoardProps> = ({
               return (
                 <div
                   key={domeIdx}
-                  className="w-[68px] sm:w-[76px] h-[74px] sm:h-[82px] rounded-xl border p-1 grid grid-cols-2 grid-rows-2 gap-1 place-items-center"
+                  className="w-[54px] sm:w-[76px] h-[74px] sm:h-[82px] rounded-xl border p-0.5 sm:p-1 grid grid-cols-2 grid-rows-2 gap-1 place-items-center"
                   style={{
                     background:
                       dome.kind === 'special'
@@ -316,7 +317,7 @@ export const DuelPlayerBoard: React.FC<DuelPlayerBoardProps> = ({
                     }
 
                     return (
-                      <div key={cellIdx} className="flex items-center justify-center">
+                      <div key={cellIdx} className="relative flex items-center justify-center">
                         {placedTile ? (
                           <DuelTile type={placedTile} size="xs" />
                         ) : (
@@ -332,6 +333,18 @@ export const DuelPlayerBoard: React.FC<DuelPlayerBoardProps> = ({
                                 : 'opacity-75'
                             }
                           />
+                        )}
+                        {!placedTile && spaceType === 'special' && (
+                          <span
+                            className="absolute -bottom-1 -right-1 text-[8px] font-extrabold leading-tight px-1 rounded-full bg-slate-900 text-amber-300"
+                            title={
+                              pt
+                                ? `A Peça Especial vale ${DUEL_SPECIAL_ROW_POINTS[gridRow]} pts nesta linha`
+                                : `The Special tile scores ${DUEL_SPECIAL_ROW_POINTS[gridRow]} pts in this row`
+                            }
+                          >
+                            +{DUEL_SPECIAL_ROW_POINTS[gridRow]}
+                          </span>
                         )}
                       </div>
                     );

@@ -11,7 +11,10 @@ import {
 } from '../plates';
 import {
   applyDuelAction,
+  applyDuelDrawAnotherDome,
+  applyDuelPickDrawnDome,
   applyDuelPlaceDome,
+  applyDuelRevealDrawnDomes,
   applyDuelSetupDome,
   applyDuelStackMoon,
   applyDuelTilingChoice,
@@ -195,12 +198,12 @@ describe('Azul Duel (2025) Engine', () => {
     expect(countTotalDuelColoredTiles(readyToScore)).toBe(DUEL_TOTAL_COLORED_TILES);
     expect(computeDuelPlacementScore(p0, 1, 0)).toBe(2); // vertically connected to (0,0)
 
-    // Player 1 passes -> triggers Phase 2 Dome-Tiling!
+    // No tiles, chips or domes are available, so Player 2 must pass -> triggers Phase 2 Dome-Tiling!
     const nextRound = applyDuelAction(readyToScore, { kind: 'pass' });
     expect(nextRound.round).toBe(2);
     expect(nextRound.players[0].domes[0]?.tiles).toEqual(['blue', 'cyan', 'red', 'special']);
-    // 'red' at (1,0) scores 2 (vertical with blue); then auto-filled 'special' at (1,1) scores 2 (horiz with red) + 2 (vert with cyan) = 4! Total +6 -> 16!
-    expect(nextRound.players[0].score).toBe(16);
+    // 'red' at (1,0) scores 2 (vertical with blue); the auto-filled 'special' sits in row 2 and scores its printed 2. Total +4 -> 14
+    expect(nextRound.players[0].score).toBe(14);
     expect(countTotalDuelColoredTiles(nextRound)).toBe(DUEL_TOTAL_COLORED_TILES);
   });
 
@@ -300,5 +303,93 @@ describe('Azul Duel (2025) Engine', () => {
       expect(state.players[0].domes.filter(Boolean).length).toBeGreaterThanOrEqual(7);
       expect(state.players[1].domes.filter(Boolean).length).toBeGreaterThanOrEqual(7);
     }
+  });
+
+  describe('official rules', () => {
+    const inPlay = (overrides: Partial<DuelNewGameOptions> = {}) => {
+      let state = createDuelGame(makeOptions({ mode: 'pass_and_play', ...overrides }));
+      state = applyDuelSetupDome(state, 0, 0, 0);
+      return applyDuelSetupDome(state, 0, 0, 0);
+    };
+
+    it('gives the Starting Player tile to the first player taking from the Large Factory Moon, not its Sun', () => {
+      let state = inPlay({ seed: 101 });
+      state = {
+        ...state,
+        factories: state.factories.map((f, i) =>
+          i === 0
+            ? { ...f, sun: ['blue', 'blue', 'yellow', 'red', 'red'] }
+            : { ...f, sun: [], moon: ['black', 'black', 'cyan', 'cyan'] }
+        ),
+      };
+      const afterSun = applyDuelAction(state, { kind: 'draft_sun', factoryIndex: 0, color: 'blue', targetLine: 1 });
+      expect(afterSun.largeFactoryHasFirstToken).toBe(true);
+      expect(afterSun.players.some((p) => p.hasFirstPlayerToken)).toBe(false);
+
+      // A color found only on the small Moon stacks leaves the tile where it is
+      const afterSmallMoon = applyDuelAction(afterSun, { kind: 'draft_moon', color: 'cyan', targetLine: 5 });
+      expect(afterSmallMoon.largeFactoryHasFirstToken).toBe(true);
+
+      const afterLargeMoon = applyDuelAction(afterSmallMoon, { kind: 'draft_moon', color: 'red', targetLine: 2 });
+      expect(afterLargeMoon.largeFactoryHasFirstToken).toBe(false);
+      expect(afterLargeMoon.players[0].hasFirstPlayerToken).toBe(true);
+      expect(afterLargeMoon.firstPlayerIndex).toBe(0);
+    });
+
+    it('allows passing only when no other action is possible', () => {
+      const state = inPlay();
+      const domesPlaced: DuelGameState = {
+        ...state,
+        players: [
+          { ...state.players[0], domeTokensLeft: 0 },
+          { ...state.players[1], domeTokensLeft: 0 },
+        ],
+      };
+      expect(getLegalDuelActions(domesPlaced).some((a) => a.kind === 'pass')).toBe(false);
+      expect(applyDuelAction(domesPlaced, { kind: 'pass' })).toBe(domesPlaced);
+
+      const nothingLeft = { ...domesPlaced, factories: domesPlaced.factories.map((f) => ({ ...f, sun: [] })) };
+      expect(getLegalDuelActions(nothingLeft)).toEqual([{ kind: 'pass' }]);
+    });
+
+    it('sells face-down domes at 1 pt each, then keeps one and returns the rest under the pile in the chosen order', () => {
+      const state = inPlay();
+      const pile = state.domeDeck.map((p) => p.id);
+      const [third, second, first] = pile.slice(-3);
+
+      let s = applyDuelAction(state, { kind: 'claim_dome_deck' });
+      expect(s.phase).toBe('draw_dome');
+      s = applyDuelDrawAnotherDome(applyDuelDrawAnotherDome(s));
+      expect(s.players[0].score).toBe(DUEL_STARTING_SCORE - 3);
+      expect(s.players[0].domeTokensLeft).toBe(1);
+      expect(applyDuelPickDrawnDome(s, 0)).toBe(s); // fronts are still hidden
+
+      s = applyDuelRevealDrawnDomes(s);
+      expect(applyDuelDrawAnotherDome(s)).toBe(s); // no more buying after looking
+      expect(s.pendingDraw?.plates.map((p) => p.id)).toEqual([first, second, third]);
+
+      s = applyDuelPickDrawnDome(s, 1); // keep the second
+      s = applyDuelPickDrawnDome(s, 1); // return the third first, so the first ends up at the very bottom
+      expect(s.phase).toBe('place_dome');
+      expect(s.pendingDraw).toBeUndefined();
+      expect(s.pendingDome?.plate.id).toBe(second);
+      expect(s.domeDeck.map((p) => p.id)).toEqual([first, third, ...pile.slice(0, -3)]);
+    });
+
+    it('cannot buy another dome without points and places a single drawn dome directly', () => {
+      const state = inPlay();
+      const poor: DuelGameState = { ...state, players: [{ ...state.players[0], score: 1 }, state.players[1]] };
+      const drawn = applyDuelAction(poor, { kind: 'claim_dome_deck' });
+      expect(applyDuelDrawAnotherDome(drawn)).toBe(drawn);
+      expect(applyDuelRevealDrawnDomes(drawn).phase).toBe('place_dome');
+    });
+
+    it('lets every level choose a starting dome for any seed', () => {
+      for (let seed = 1; seed <= 300; seed++) {
+        const state = createDuelGame(makeOptions({ seed, aiDifficulty: 'apprentice' }));
+        const pick = chooseDuelAISetupDome(state, 'apprentice');
+        expect(state.domeMarket[pick.marketIndex]).not.toBeNull();
+      }
+    });
   });
 });

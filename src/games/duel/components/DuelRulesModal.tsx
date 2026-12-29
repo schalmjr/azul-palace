@@ -19,15 +19,15 @@ export const DuelRulesModal: React.FC<DuelRulesModalProps> = ({ open, onClose })
         },
         {
           title: '2. Ações no Seu Turno',
-          body: 'Escolha uma ação: (1) Instalar Placa de Cúpula (2 por rodada nas Rodadas 1–4, grátis do mercado ou -1 pt do baralho, podendo girar 90°); (2) Pegar uma cor do ☀️ Sol de qualquer Fábrica — as sobras nas 4 Fábricas Pequenas são empilhadas na 🌙 Lua na ordem que você escolher! (3) Coletar uma cor do TOPO das pilhas da 🌙 Lua (mais todas dessa cor na Lua Grande); (4) Pegar uma Ficha Bônus revelada quando uma Fábrica Pequena esvazia (até 2 por rodada); ou (5) Passar após usar suas fichas de Cúpula.',
+          body: 'Escolha uma ação: (1) Instalar Placa de Cúpula (2 por rodada nas Rodadas 1–4, grátis entre as abertas, ou pague 1 pt por placa para comprar quantas quiser do baralho fechado, olhe só quando parar, fique com uma e devolva as outras ao fundo; podendo girar 90°); (2) Pegar uma cor do ☀️ Sol de qualquer Fábrica — as sobras nas 4 Fábricas Pequenas são empilhadas na 🌙 Lua na ordem que você escolher! (3) Coletar uma cor do TOPO das pilhas da 🌙 Lua (mais todas dessa cor na Lua Grande); (4) Pegar uma Ficha Bônus revelada quando uma Fábrica Pequena esvazia (até 2 por rodada). Você só passa quando nenhuma dessas ações é possível.',
         },
         {
           title: '3. Linhas 1–6, Fichas Bônus & Peça Inicial',
-          body: 'Coloque todas as peças coletadas em uma única Linha de Padrão (1 a 6). Sobras vão para Peças Quebradas (-1, -2, -3, -4, máx -10). Ser o primeiro a pegar do Sol da Fábrica Grande entrega a Peça Inicial (-2 pts separados das quebradas, mas ganha desempates!). No fim da rodada, 2 Fichas Bônus da cor da linha ou 3 quaisquer completam automaticamente espaços faltantes em linhas já iniciadas!',
+          body: 'Coloque todas as peças coletadas em uma única Linha de Padrão (1 a 6). Sobras vão para Peças Quebradas (-1, -2, -3, -4, máx -10). O primeiro a pegar peças da Lua da Fábrica Grande leva a Peça Inicial (-2 pts separados das quebradas, mas ganha desempates!). No fim da rodada, 2 Fichas Bônus da cor da linha ou 3 quaisquer completam automaticamente espaços faltantes em linhas já iniciadas!',
         },
         {
           title: '4. Cúpulas Curinga & Especiais (✦)',
-          body: 'Cada linha completa envia 1 peça para um espaço da mesma cor ou 🌈 Curinga naquela linha (cores repetidas na mesma linha/coluna são permitidas!), pontuando conexões horizontais e verticais. Quando os 3 espaços coloridos de uma Cúpula Especial forem preenchidos, uma Peça Especial dourada (✦) entra automaticamente e pontua suas conexões imediatamente!',
+          body: 'Cada linha completa envia 1 peça para um espaço da mesma cor ou 🌈 Curinga naquela linha (cores repetidas na mesma linha/coluna são permitidas!), pontuando conexões horizontais e verticais. Quando os 3 espaços coloridos de uma Cúpula Especial forem preenchidos, uma Peça Especial dourada (✦) entra automaticamente e vale os pontos da linha em que está: 1 na linha 1 até 6 na linha 6. Ela não pontua conexões, mas conta como conectada para as peças colocadas depois.',
         },
         {
           title: '5. Tábuas de Pontuação Final',
@@ -41,15 +41,15 @@ export const DuelRulesModal: React.FC<DuelRulesModalProps> = ({ open, onClose })
         },
         {
           title: '2. Actions on Your Turn',
-          body: 'Pick one action: (1) Claim a Dome-Plate (2 per round in Rounds 1–4; free from the 3 face-up plates or -1 pt from the deck, freely rotatable); (2) Draft one color from any Factory’s ☀️ Sun — leftover tiles on the 4 Small Factories stack onto its 🌙 Moon in the order you choose! (3) Collect one color from the TOP of all Small Moon stacks plus all matching tiles on the unstacked Large Moon; (4) Claim a revealed Bonus Chip once a Small Factory empties (up to 2 per round); or (5) Pass once your Dome tokens are spent.',
+          body: 'Pick one action: (1) Claim a Dome-Plate (2 per round in Rounds 1–4; free from the face-up plates, or pay 1 pt per plate to draw as many as you like from the face-down deck, look only once you stop, keep one and return the rest to the bottom; freely rotatable); (2) Draft one color from any Factory’s ☀️ Sun — leftover tiles on the 4 Small Factories stack onto its 🌙 Moon in the order you choose! (3) Collect one color from the TOP of all Small Moon stacks plus all matching tiles on the unstacked Large Moon; (4) Claim a revealed Bonus Chip once a Small Factory empties (up to 2 per round). You pass only when none of these actions is possible.',
         },
         {
           title: '3. Lines 1–6, Bonus Chips & Starting Player',
-          body: 'Place all drafted tiles into one Pattern Line (lengths 1–6). Overflow goes to Broken Tiles (-1, -2, -3, -4; max -10). First to draft the Large Factory’s Sun takes the Starting Player token (-2 pts separate from Broken Tiles, and wins final tie-breakers!). During Dome-Tiling, 2 matching Bonus Chips or any 3 chips automatically fill missing tiles on started lines!',
+          body: 'Place all drafted tiles into one Pattern Line (lengths 1–6). Overflow goes to Broken Tiles (-1, -2, -3, -4; max -10). The first player to take tiles from the Large Factory’s Moon takes the Starting Player token (-2 pts separate from Broken Tiles, and wins final tie-breakers!). During Dome-Tiling, 2 matching Bonus Chips or any 3 chips automatically fill missing tiles on started lines!',
         },
         {
           title: '4. Joker & Special (✦) Dome-Plates',
-          body: 'Each completed line places 1 tile onto a matching color or 🌈 Joker space in that row (duplicate colors in a row or column ARE allowed!), scoring connected horizontal & vertical chains. When all 3 colored spaces on a Special Dome-Plate are filled, a gold Special Tile (✦) auto-places into the star space and scores immediately!',
+          body: 'Each completed line places 1 tile onto a matching color or 🌈 Joker space in that row (duplicate colors in a row or column ARE allowed!), scoring connected horizontal & vertical chains. When all 3 colored spaces on a Special Dome-Plate are filled, a gold Special Tile (✦) auto-places into the star space and scores the points of its row: 1 in row 1 up to 6 in row 6. It does not score for connections, but later tiles count it as connected.',
         },
         {
           title: '5. Endgame Scoring Tablets',

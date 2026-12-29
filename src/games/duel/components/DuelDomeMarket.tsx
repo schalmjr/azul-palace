@@ -1,7 +1,8 @@
 import React from 'react';
 import { useLocale } from '../../../i18n';
 import { DUEL_SCORING_TABLETS, evaluateScoringTablet } from '../plates';
-import type { DuelAction, DuelDomePlateDef, DuelGameState } from '../types';
+import { canDrawAnotherDuelDome } from '../reducer';
+import type { DuelAction, DuelDomePlateDef, DuelGameState, DuelPendingDomeDraw } from '../types';
 import { DuelTile } from './DuelTile';
 
 interface DuelDomeMarketProps {
@@ -13,6 +14,11 @@ interface DuelDomeMarketProps {
   onSelectSetupPlate: (marketIndex: number) => void;
   onClaimMarket: (marketIndex: number) => void;
   onClaimDeck: () => void;
+  /** True when the viewer is the one buying face-down plates right now. */
+  interactiveDraw: boolean;
+  onDrawAnother: () => void;
+  onRevealDraw: () => void;
+  onPickDrawn: (index: number) => void;
 }
 
 const DomePlatePreview: React.FC<{ plate: DuelDomePlateDef }> = ({ plate }) => (
@@ -22,6 +28,86 @@ const DomePlatePreview: React.FC<{ plate: DuelDomePlateDef }> = ({ plate }) => (
     ))}
   </div>
 );
+
+/** The kind is printed on the back of every plate, so it is known even face-down. */
+const domeKindLabel = (kind: DuelDomePlateDef['kind'], pt: boolean): string =>
+  kind === 'joker' ? (pt ? '🌈 Curinga' : '🌈 Joker') : pt ? '✦ Especial' : '✦ Special';
+
+/** Buying from the face-down pile: draw at 1 pt each, look, keep one, return the rest. */
+const DuelDomeDraw: React.FC<{
+  state: DuelGameState;
+  draw: DuelPendingDomeDraw;
+  onDrawAnother: () => void;
+  onReveal: () => void;
+  onPick: (index: number) => void;
+}> = ({ state, draw, onDrawAnother, onReveal, onPick }) => {
+  const pt = useLocale() === 'pt-BR';
+  const prompt = !draw.revealed
+    ? pt
+      ? 'Compre mais placas por 1 pt cada, ou pare e olhe.'
+      : 'Draw more plates for 1 pt each, or stop and look.'
+    : draw.kept === null
+      ? pt
+        ? 'Toque na placa que você quer manter.'
+        : 'Tap the plate you want to keep.'
+      : pt
+        ? 'Toque na próxima placa que volta para o fundo do baralho.'
+        : 'Tap the next plate to go to the bottom of the deck.';
+  return (
+    <div
+      className="rounded-xl border p-2.5 space-y-2"
+      style={{ background: 'rgba(245, 158, 11, 0.12)', borderColor: '#fbbf24' }}
+    >
+      <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+        {prompt}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {draw.plates.map((plate, idx) =>
+          draw.revealed ? (
+            <button
+              key={plate.id}
+              type="button"
+              onClick={() => onPick(idx)}
+              className="rounded-xl cursor-pointer hover:brightness-125"
+              aria-label={`${pt ? 'Placa' : 'Plate'} ${idx + 1}: ${domeKindLabel(plate.kind, pt)}`}
+            >
+              <DomePlatePreview plate={plate} />
+            </button>
+          ) : (
+            <span
+              key={plate.id}
+              className="rounded-xl border px-2 py-3 text-[10px] font-bold"
+              style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+            >
+              {domeKindLabel(plate.kind, pt)}
+            </span>
+          )
+        )}
+      </div>
+      {!draw.revealed && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!canDrawAnotherDuelDome(state)}
+            onClick={onDrawAnother}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            style={{ borderColor: 'var(--accent-primary)', color: 'var(--text-primary)' }}
+          >
+            {pt ? 'Comprar outra (-1 pt)' : 'Draw another (-1 pt)'}
+          </button>
+          <button
+            type="button"
+            onClick={onReveal}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+            style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+          >
+            {pt ? 'Parar e olhar' : 'Stop and look'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
 
 /**
  * Displays the 3 face-up Dome-Plates (+ deck draw for 1 pt) AND the 3 active Endgame Scoring Tablets
@@ -36,6 +122,10 @@ export const DuelDomeMarket: React.FC<DuelDomeMarketProps> = ({
   onSelectSetupPlate,
   onClaimMarket,
   onClaimDeck,
+  interactiveDraw,
+  onDrawAnother,
+  onRevealDraw,
+  onPickDrawn,
 }) => {
   const locale = useLocale();
   const pt = locale === 'pt-BR';
@@ -112,13 +202,7 @@ export const DuelDomeMarket: React.FC<DuelDomeMarketProps> = ({
                     <>
                       <DomePlatePreview plate={plate} />
                       <span className="text-[9px] font-bold uppercase" style={{ color: 'var(--text-muted)' }}>
-                        {plate.kind === 'joker'
-                          ? pt
-                            ? '🌈 Curinga'
-                            : '🌈 Joker'
-                          : pt
-                            ? '✦ Especial'
-                            : '✦ Special'}
+                        {domeKindLabel(plate.kind, pt)}
                       </span>
                     </>
                   ) : (
@@ -150,11 +234,26 @@ export const DuelDomeMarket: React.FC<DuelDomeMarketProps> = ({
               <span className="text-[10px] font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
                 {pt ? `Baralho (${state.domeDeck.length})` : `Deck (${state.domeDeck.length})`}
               </span>
+              {state.domeDeck.length > 0 && (
+                <span className="text-[9px]" style={{ color: 'var(--text-muted)' }}>
+                  {domeKindLabel(state.domeDeck[state.domeDeck.length - 1].kind, pt)}
+                </span>
+              )}
               <span className="text-[9px] font-bold text-amber-300">-1 pt</span>
             </button>
           </div>
         )}
       </div>
+
+      {interactiveDraw && state.pendingDraw && (
+        <DuelDomeDraw
+          state={state}
+          draw={state.pendingDraw}
+          onDrawAnother={onDrawAnother}
+          onReveal={onRevealDraw}
+          onPick={onPickDrawn}
+        />
+      )}
 
       {/* 3 Active Scoring Tablets with Live Progress */}
       <div className="space-y-1.5 pt-1 border-t border-white/10">

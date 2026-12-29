@@ -1,4 +1,7 @@
 import type { AIDifficulty } from '../../types/game';
+import { shuffleSeeded } from '../../engine/constants';
+import { chooseByLookahead } from '../lookahead';
+import { applySpDraft, applySpPass, applySpPickBonus, applySpPlace } from './reducer';
 import {
   getNextRoundWildColor,
   getSpaceCost,
@@ -10,6 +13,7 @@ import {
   SP_TILE_COLORS,
 } from './board';
 import {
+  computeFinalBreakdown,
   countTileColors,
   findNewlySurroundedBonuses,
   getAllowedColorsForStar,
@@ -87,8 +91,99 @@ function countNumberCovered(state: SpGameState, player: SpPlayer, value: 1 | 2 |
   return count;
 }
 
+/** How far off the Apprentice's judgement can be. Larger means more mistakes. */
+const APPRENTICE_NOISE = 16;
+
+/**
+ * Thinking styles: the three levels, plus the quick heuristic without noise that Master uses to
+ * play out the rest of a round.
+ */
+type SpThinking = AIDifficulty | 'rollout';
+
+/** Rough worth of a player's position between rounds: points if the match ended now, plus work in progress. */
+function valueSpPlayer(state: SpGameState, player: SpPlayer): number {
+  if (state.phase === 'game_over') return player.score;
+  const now = computeFinalBreakdown(state.boardSide, player);
+  let value = now.total + now.unusedCornerPenalty;
+  const wild = getWildColorForRound(state.round);
+  for (const tile of player.pool) value += tile === wild ? 3 : 1.5;
+
+  const roundsLeft = SP_MAX_ROUNDS + 1 - state.round;
+  for (const starId of SP_ALL_STARS) {
+    const slots = player.stars[starId];
+    const filled = slots.filter((t) => t !== null).length;
+    if (filled === 0 || filled === 6) continue;
+    const mode = getStarMode(state.boardSide, starId, slots);
+    const bonus = mode === 'open' ? 15 : SP_STAR_COMPLETE_BONUS[mode];
+    // Steep on purpose: a barely started star is easily abandoned. One that can no longer be finished in time is worth little
+    const chance = Math.min(1, (roundsLeft * 2) / (6 - filled));
+    value += (bonus + 6) * (filled / 6) ** 4 * chance;
+  }
+  for (const number of [1, 2, 3, 4] as const) {
+    const covered = countNumberCovered(state, player, number);
+    if (covered < 7) value += number * 4 * (covered / 7) ** 2 * 0.6;
+  }
+  return value;
+}
+
+type SpAnyMove =
+  | { kind: 'draft'; move: SpDraftMove }
+  | { kind: 'place'; move: SpPlaceMove }
+  | { kind: 'pass'; move: SpPassMove }
+  | { kind: 'pick'; index: number };
+
+function applySpAny(state: SpGameState, any: SpAnyMove): SpGameState {
+  switch (any.kind) {
+    case 'draft':
+      return applySpDraft(state, any.move);
+    case 'place':
+      return applySpPlace(state, any.move);
+    case 'pass':
+      return applySpPass(state, any.move);
+    case 'pick':
+      return applySpPickBonus(state, any.index);
+  }
+}
+
+function quickSpMove(state: SpGameState): SpAnyMove {
+  if (state.phase === 'draft') return { kind: 'draft', move: chooseSpAIDraft(state, 'rollout') };
+  if (state.phase === 'bonus_pick') return { kind: 'pick', index: chooseSpAIBonusPick(state, 'rollout') };
+  return chooseSpAIPlaceOrPass(state, 'rollout');
+}
+
+/** Master's choice: play the rest of the round out for each promising move. */
+function chooseSpMasterMove<M extends SpAnyMove>(
+  state: SpGameState,
+  scored: { move: M; score: number }[],
+  limit: number
+): M {
+  const me = state.currentPlayerIndex;
+  const others = state.players.length - 1;
+  // The bag refills the Supply during the round, so its order must not be peeked at
+  const bag = shuffleSeeded(state.bag, state.rngState + state.turnNumber);
+  const world: SpGameState = {
+    ...state,
+    privacyHandoff: false,
+    players: state.players.map((p) => ({ ...p, isAI: true })),
+    bag: bag.items,
+    rngState: bag.rngState,
+  };
+  return chooseByLookahead<SpGameState, M>(scored, limit, {
+    worlds: [world],
+    heuristicWeight: 0.6,
+    apply: applySpAny,
+    step: (s) => applySpAny(s, quickSpMove(s)),
+    done: (s) => s.phase === 'game_over' || s.round !== state.round,
+    value: (s) =>
+      s.players.reduce(
+        (sum, p, i) => sum + (i === me ? 1 : -1 / others) * valueSpPlayer(s, p),
+        s.phase !== 'game_over' && s.firstPlayerIndex === me ? 2 : 0
+      ),
+  });
+}
+
 /** Choose optimal Phase 1 draft move. */
-export function chooseSpAIDraft(state: SpGameState, difficulty: AIDifficulty): SpDraftMove {
+export function chooseSpAIDraft(state: SpGameState, difficulty: SpThinking): SpDraftMove {
   const moves = getLegalDraftMoves(state);
   if (moves.length <= 1) return moves[0];
 
@@ -99,6 +194,7 @@ export function chooseSpAIDraft(state: SpGameState, difficulty: AIDifficulty): S
 
   let bestMove = moves[0];
   let bestScore = -Infinity;
+  const scored: { move: { kind: 'draft'; move: SpDraftMove }; score: number }[] = [];
 
   for (let idx = 0; idx < moves.length; idx++) {
     const move = moves[idx];
@@ -123,8 +219,8 @@ export function chooseSpAIDraft(state: SpGameState, difficulty: AIDifficulty): S
       score += tokenAdvantage - outcome.firstPlayerPenalty * 1.15;
     }
 
-    // 4. Master extra: avoid spilling lots of current/next wilds to Center for opponents
-    if (difficulty === 'master' && move.source === 'factory' && move.factoryIndex !== undefined) {
+    // 4. Avoid spilling lots of current/next wilds to Center for opponents
+    if ((difficulty === 'master' || difficulty === 'rollout') && move.source === 'factory' && move.factoryIndex !== undefined) {
       const factory = state.factories[move.factoryIndex];
       let spilledWilds = 0;
       let spilledNextWilds = 0;
@@ -140,11 +236,12 @@ export function chooseSpAIDraft(state: SpGameState, difficulty: AIDifficulty): S
     // 5. Apprentice adds mild deterministic fuzz so beginners have fun wins
     if (difficulty === 'apprentice') {
       const jitter = (((state.rngState ^ ((idx + 1) * 2654435761)) >>> 0) % 100) / 100;
-      score += jitter * 6.0;
+      score += jitter * APPRENTICE_NOISE;
     } else if (difficulty === 'artisan') {
       const jitter = (((state.rngState ^ ((idx + 1) * 1597334677)) >>> 0) % 100) / 100;
       score += jitter * 1.2;
     }
+    scored.push({ move: { kind: 'draft', move }, score });
 
     if (score > bestScore) {
       bestScore = score;
@@ -152,11 +249,12 @@ export function chooseSpAIDraft(state: SpGameState, difficulty: AIDifficulty): S
     }
   }
 
+  if (difficulty === 'master') return chooseSpMasterMove(state, scored, 8).move;
   return bestMove;
 }
 
 /** Score a candidate Phase 2 placement move. */
-function evaluatePlacement(state: SpGameState, player: SpPlayer, move: SpPlaceMove, difficulty: AIDifficulty): number {
+function evaluatePlacement(state: SpGameState, player: SpPlayer, move: SpPlaceMove, difficulty: SpThinking): number {
   const cost = getSpaceCost(state.boardSide, move.starId, move.slotIndex);
   const wild = getWildColorForRound(state.round);
   const nextWild = getNextRoundWildColor(state.round);
@@ -252,7 +350,7 @@ export function chooseBestKeepTiles(state: SpGameState, player: SpPlayer): SpTil
 /** Choose Phase 2 action: either a placement or passing (with keepTiles). */
 export function chooseSpAIPlaceOrPass(
   state: SpGameState,
-  difficulty: AIDifficulty
+  difficulty: SpThinking
 ): { kind: 'place'; move: SpPlaceMove } | { kind: 'pass'; move: SpPassMove } {
   const player = state.players[state.currentPlayerIndex];
   const legal = getLegalPlacements(state, player, false);
@@ -263,17 +361,26 @@ export function chooseSpAIPlaceOrPass(
 
   let bestMove = legal[0];
   let bestScore = -Infinity;
+  const scored: { move: Exclude<SpAnyMove, { kind: 'draft' | 'pick' }>; score: number }[] = [];
 
   for (let i = 0; i < legal.length; i++) {
     let s = evaluatePlacement(state, player, legal[i], difficulty);
     if (difficulty === 'apprentice') {
       const jitter = (((state.rngState ^ ((i + 1) * 2246822519)) >>> 0) % 100) / 100;
-      s += jitter * 5.0;
+      s += jitter * APPRENTICE_NOISE;
     }
+    scored.push({ move: { kind: 'place', move: legal[i] }, score: s });
     if (s > bestScore) {
       bestScore = s;
       bestMove = legal[i];
     }
+  }
+
+  if (difficulty === 'master') {
+    // Passing early is always weighed too, so tiles can be saved for the next round
+    const candidates = scored.sort((a, b) => b.score - a.score).slice(0, 8);
+    candidates.push({ move: { kind: 'pass', move: { keepTiles: chooseBestKeepTiles(state, player) } }, score: 0 });
+    return chooseSpMasterMove(state, candidates, candidates.length);
   }
 
   // Strategic early pass: in Rounds 1-5, if pool has <= 4 tiles and all are next-round wilds (or best play is weak),
@@ -290,7 +397,7 @@ export function chooseSpAIPlaceOrPass(
 }
 
 /** Choose the best tile index from the 10-space central Supply during a bonus pick. */
-export function chooseSpAIBonusPick(state: SpGameState, difficulty: AIDifficulty): number {
+export function chooseSpAIBonusPick(state: SpGameState, difficulty: SpThinking): number {
   const player = state.players[state.currentPlayerIndex];
   const wild = getWildColorForRound(state.round);
   const nextWild = getNextRoundWildColor(state.round);
@@ -298,6 +405,8 @@ export function chooseSpAIBonusPick(state: SpGameState, difficulty: AIDifficulty
 
   let bestIdx = -1;
   let bestScore = -Infinity;
+  const scored: { move: { kind: 'pick'; index: number }; score: number }[] = [];
+  const colorsSeen = new Set<SpTileColor>();
 
   for (let i = 0; i < state.supply.length; i++) {
     const tile = state.supply[i];
@@ -327,14 +436,21 @@ export function chooseSpAIBonusPick(state: SpGameState, difficulty: AIDifficulty
 
     if (difficulty === 'apprentice') {
       const jitter = (((state.rngState ^ ((i + 1) * 3266489917)) >>> 0) % 100) / 100;
-      score += jitter * 4.0;
+      score += jitter * APPRENTICE_NOISE;
     }
 
+    // Equal colors lead to the same position, so one of each is enough
+    if (!colorsSeen.has(tile)) {
+      colorsSeen.add(tile);
+      scored.push({ move: { kind: 'pick', index: i }, score });
+    }
     if (score > bestScore) {
       bestScore = score;
       bestIdx = i;
     }
   }
+
+  if (difficulty === 'master' && scored.length > 0) return chooseSpMasterMove(state, scored, 6).index;
 
   return bestIdx !== -1 ? bestIdx : state.supply.findIndex((t) => t !== null);
 }

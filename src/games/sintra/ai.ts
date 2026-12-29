@@ -1,4 +1,7 @@
 import type { AIDifficulty } from '../../types/game';
+import { shuffleSeeded } from '../../engine/constants';
+import { chooseByLookahead } from '../lookahead';
+import { applySintraMove } from './reducer';
 import {
   SINTRA_BROKEN_PENALTIES,
   SINTRA_ORNAMENT_PAIRS,
@@ -6,6 +9,7 @@ import {
   SINTRA_WINDOW_VALUES,
 } from './strips';
 import {
+  computeSintraFinalBreakdown,
   getLeftmostActiveStrip,
   getLegalSintraMoves,
   getRoundBonusColor,
@@ -71,6 +75,9 @@ function estimatePalaceBonusGain(state: SintraGameState, player: SintraPlayer, c
   const isSecond = player.windows[col].top !== null;
   return isSecond ? 5.5 : 2.2;
 }
+
+/** How far off the Apprentice's judgement of a move can be. Larger means more mistakes. */
+const APPRENTICE_NOISE = 9;
 
 function scoreSintraMove(state: SintraGameState, move: SintraMove, difficulty: AIDifficulty): number {
   const player = state.players[state.currentPlayerIndex];
@@ -150,9 +157,67 @@ function scoreSintraMove(state: SintraGameState, move: SintraMove, difficulty: A
   return score;
 }
 
+/** Rough worth of a player's position between rounds: points if the match ended now, plus strips in progress. */
+function valueSintraPlayer(state: SintraGameState, player: SintraPlayer): number {
+  if (state.phase === 'game_over') return player.score;
+  const now = computeSintraFinalBreakdown(state.boardSide, player);
+  let value = player.score + now.palaceBonus - now.brokenGlassPenalty;
+  player.strips.forEach((strip, col) => {
+    if (strip.removed) return;
+    const filled = strip.slots.filter((s) => s !== null).length;
+    value += filled * filled * 0.22 * (1 + SINTRA_WINDOW_VALUES[col] * 0.15);
+    if (col < player.glazierPos) value -= 0.35;
+  });
+  return value;
+}
+
+function chooseSintraMasterMove(state: SintraGameState, moves: SintraMove[]): SintraMove {
+  const me = state.currentPlayerIndex;
+  const others = state.players.length - 1;
+  // The bag only matters after the round ends, so one copy is enough
+  const bag = shuffleSeeded(state.bag, state.rngState + state.turnNumber);
+  const world: SintraGameState = {
+    ...state,
+    privacyHandoff: false,
+    players: state.players.map((p) => ({ ...p, isAI: true })),
+    bag: bag.items,
+    rngState: bag.rngState,
+  };
+  return chooseByLookahead(
+    moves.map((move) => ({ move, score: scoreSintraMove(state, move, 'master') })),
+    14,
+    {
+      worlds: [world],
+      apply: applySintraMove,
+      step: (s) => applySintraMove(s, bestHeuristicSintraMove(s)),
+      done: (s) => s.phase !== 'play' || s.round !== state.round,
+      value: (s) =>
+        s.players.reduce(
+          (sum, p, i) => sum + (i === me ? 1 : -1 / others) * valueSintraPlayer(s, p),
+          s.phase !== 'game_over' && s.firstPlayerIndex === me ? 0.8 : 0
+        ),
+    }
+  );
+}
+
+function bestHeuristicSintraMove(state: SintraGameState): SintraMove {
+  const moves = getLegalSintraMoves(state);
+  let best = moves[0];
+  let bestScore = -Infinity;
+  for (const move of moves) {
+    const s = scoreSintraMove(state, move, 'master');
+    if (s > bestScore) {
+      bestScore = s;
+      best = move;
+    }
+  }
+  return best;
+}
+
 export function chooseSintraAIMove(state: SintraGameState, difficulty: AIDifficulty): SintraMove {
   const moves = getLegalSintraMoves(state);
   if (moves.length <= 1) return moves[0];
+  if (difficulty === 'master') return chooseSintraMasterMove(state, moves);
 
   let bestMove = moves[0];
   let bestScore = -Infinity;
@@ -161,8 +226,8 @@ export function chooseSintraAIMove(state: SintraGameState, difficulty: AIDifficu
     let s = scoreSintraMove(state, moves[i], difficulty);
     if (difficulty === 'apprentice') {
       const jitter = (((state.rngState ^ ((i + 1) * 2654435761)) >>> 0) % 100) / 100;
-      s += jitter * 6.5;
-    } else if (difficulty === 'artisan') {
+      s += jitter * APPRENTICE_NOISE;
+    } else {
       const jitter = (((state.rngState ^ ((i + 1) * 1597334677)) >>> 0) % 100) / 100;
       s += jitter * 1.4;
     }

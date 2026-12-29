@@ -24,6 +24,12 @@ export const DUEL_FIRST_PLAYER_PENALTY = 2;
 export const DUEL_BONUS_CHIPS_PER_ROUND = 2;
 
 /**
+ * Points printed at the right end of each ceiling row, scored when a Special tile lands there.
+ * The rulebook text only confirms row 2 = 2; reviews give a 1 to 6 range and row 5 = 5.
+ */
+export const DUEL_SPECIAL_ROW_POINTS: readonly number[] = [1, 2, 3, 4, 5, 6] as const;
+
+/**
  * 18 official-style 2×2 Dome-Plates:
  * - 9 'joker' plates (3 distinct colors + 1 rainbow joker space)
  * - 9 'special' plates (3 distinct colors + 1 auto-fill gold special space)
