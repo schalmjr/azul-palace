@@ -347,6 +347,32 @@ describe("Azul: Queen's Garden (2021) Engine", () => {
     expect(chosen.displayClusters.map((c) => c.flipped)).toEqual([false, true]);
   });
 
+  it('mixes tiles and expansions when only that fits in storage', () => {
+    const base = createQgGame(makeOptions({ mode: 'pass_and_play', seed: 8 }));
+    const [e1, e2, e3, e4, e5] = base.supplyExpansions;
+    const blue = (id: string, pattern: QgHexTile['pattern']): QgHexTile => ({ id, color: 'blue', pattern });
+    const state: QgGameState = {
+      ...base,
+      stackTopTiles: [],
+      displayClusters: [
+        { id: 'c1', expansion: { ...e1, color: 'blue', pattern: 'tree' }, tiles: [], flipped: true },
+        { id: 'c2', expansion: { ...e2, color: 'blue', pattern: 'star' }, tiles: [], flipped: true },
+        { id: 'c3', expansion: e3, tiles: [blue('t', 'tree')], flipped: false },
+        { id: 'c4', expansion: e4, tiles: [blue('s', 'star')], flipped: false },
+      ],
+    };
+    // Room for one tile and one expansion
+    const player: QgPlayer = {
+      ...base.players[0],
+      jokers: 0,
+      storageTiles: base.bag.slice(0, 11),
+      storageExpansions: [e5],
+    };
+    const preview = previewAcquire(state, player, { kind: 'color', color: 'blue' });
+    expect(preview.fitsStorage).toBe(true);
+    expect([preview.tiles.length, preview.expansions.length]).toEqual([1, 1]);
+  });
+
   it('lets the player turn an expansion, but only so that its hexagon fits', () => {
     const base = createQgGame(makeOptions({ mode: 'pass_and_play', seed: 9 }));
     const [exp, ...supply] = base.supplyExpansions;

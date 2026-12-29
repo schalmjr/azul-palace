@@ -87,12 +87,18 @@ export function previewAcquire(
   const options = [...findAcquireSources(state, criteria).values()];
   const usedTileSlots = player.storageTiles.length + player.jokers;
 
-  const pick = (prefer: 'chosen' | 'tile' | 'expansion'): QgAcquirePreview => {
+  // Hexagons that can be taken either as a tile or as an expansion, which use different storage
+  const flexible = options.filter((o) => o.some((s) => s.kind === 'tile') && o.some((s) => s.kind === 'expansion'));
+
+  /** `asExpansions`: how many flexible hexagons to take as expansions; undefined follows `take`. */
+  const pick = (asExpansions?: number): QgAcquirePreview => {
     const tiles: QgAcquirePreview['tiles'] = [];
     const expansions: QgAcquirePreview['expansions'] = [];
     for (const sources of options) {
       const chosen = sources.find((s) => s.sourceId === take[s.hexKey]);
-      const source = chosen ?? (prefer === 'chosen' ? undefined : sources.find((s) => s.kind === prefer)) ?? sources[0];
+      const swapAt = asExpansions === undefined ? -1 : flexible.indexOf(sources);
+      const wanted = swapAt < (asExpansions ?? 0) ? 'expansion' : 'tile';
+      const source = (swapAt >= 0 ? sources.find((s) => s.kind === wanted) : chosen) ?? sources[0];
       if (source.kind === 'tile') tiles.push({ from: source.from, tileIndex: source.tileIndex, tile: source.tile });
       else expansions.push({ clusterIndex: source.clusterIndex, expansion: source.expansion });
     }
@@ -103,10 +109,13 @@ export function previewAcquire(
     return { tiles, expansions, fitsStorage };
   };
 
-  // Taking the tile rather than the identical expansion (or the reverse) can be what makes it fit
-  const first = pick('chosen');
-  if (first.fitsStorage) return first;
-  return [pick('tile'), pick('expansion')].find((p) => p.fitsStorage) ?? first;
+  // How many are taken as expansions rather than tiles can be what makes the selection fit
+  const first = pick();
+  for (let n = 0; !first.fitsStorage && n <= flexible.length; n++) {
+    const swapped = pick(n);
+    if (swapped.fitsStorage) return swapped;
+  }
+  return first;
 }
 
 /** Every hexagon connected to `startKeys` through hexagons that all match `matches`. */
