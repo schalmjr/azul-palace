@@ -27,7 +27,7 @@ export const DuelRulesModal: React.FC<DuelRulesModalProps> = ({ open, onClose })
         },
         {
           title: '4. Cúpulas Curinga & Especiais (✦)',
-          body: 'Cada linha completa envia 1 peça para um espaço da mesma cor ou 🌈 Curinga naquela linha (cores repetidas na mesma linha/coluna são permitidas!), pontuando conexões horizontais e verticais. Quando os 3 espaços coloridos de uma Cúpula Especial forem preenchidos, uma Peça Especial dourada (✦) entra automaticamente e vale os pontos da linha em que está: 1 na linha 1 até 6 na linha 6. Ela não pontua conexões, mas conta como conectada para as peças colocadas depois.',
+          body: 'Cada linha completa envia 1 peça para um espaço da mesma cor ou 🌈 Curinga naquela linha (cores repetidas na mesma linha/coluna são permitidas!), pontuando conexões horizontais e verticais. Se as 3 cúpulas da linha já estão instaladas e nenhuma tem espaço para a cor, todas as peças dessa linha, completa ou não, vão para Peças Quebradas. Quando os 3 espaços coloridos de uma Cúpula Especial forem preenchidos, uma Peça Especial dourada (✦) entra automaticamente e vale os pontos da linha em que está: 1 na linha 1 até 6 na linha 6. Ela não pontua conexões, mas conta como conectada para as peças colocadas depois.',
         },
         {
           title: '5. Tábuas de Pontuação Final',
@@ -49,7 +49,7 @@ export const DuelRulesModal: React.FC<DuelRulesModalProps> = ({ open, onClose })
         },
         {
           title: '4. Joker & Special (✦) Dome-Plates',
-          body: 'Each completed line places 1 tile onto a matching color or 🌈 Joker space in that row (duplicate colors in a row or column ARE allowed!), scoring connected horizontal & vertical chains. When all 3 colored spaces on a Special Dome-Plate are filled, a gold Special Tile (✦) auto-places into the star space and scores the points of its row: 1 in row 1 up to 6 in row 6. It does not score for connections, but later tiles count it as connected.',
+          body: 'Each completed line places 1 tile onto a matching color or 🌈 Joker space in that row (duplicate colors in a row or column ARE allowed!), scoring connected horizontal & vertical chains. If all 3 domes in that row are placed and none has room for the color, every tile on that line, complete or not, goes to Broken Tiles. When all 3 colored spaces on a Special Dome-Plate are filled, a gold Special Tile (✦) auto-places into the star space and scores the points of its row: 1 in row 1 up to 6 in row 6. It does not score for connections, but later tiles count it as connected.',
         },
         {
           title: '5. Endgame Scoring Tablets',

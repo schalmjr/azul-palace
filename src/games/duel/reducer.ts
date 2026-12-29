@@ -383,45 +383,31 @@ function runDomeTilingPhase(
       if (line.count === 0 || line.color === null) continue;
 
       const color = line.color;
-      let canScoreRow = line.count === line.capacity;
-      let spentChipIndices: number[] | null = null;
-
-      // If started but incomplete, check if Bonus Chips can finish it AND it has a valid ceiling target!
-      if (!canScoreRow) {
-        const missing = line.capacity - line.count;
-        const validColsNow = getValidTilingColumns(player, r, color);
-        if (validColsNow.length > 0) {
-          const chipsNeeded = findBonusChipsToComplete(player.bonusChips, color, missing);
-          if (chipsNeeded) {
-            canScoreRow = true;
-            spentChipIndices = chipsNeeded;
-          }
-        }
-      }
-
-      if (!canScoreRow) continue;
-
       const validCols = getValidTilingColumns(player, r, color);
+
       if (validCols.length === 0) {
-        if (!isDomeRowComplete(player, r)) {
-          // Official rule: dome row isn't full yet, so tiles stay on the line for next round!
-          continue;
-        }
-        // All 3 domes in this row exist with no matching/joker space -> 1 tile breaks, rest to tower!
+        // The row can still get a dome with room for this color, so the tiles wait on the line
+        if (!isDomeRowComplete(player, r)) continue;
+
+        // All 3 domes are placed and none has room: every tile on the line breaks, complete or not.
+        // Broken Tiles holds 4; the rest go to the Tower.
         const nextLines = player.lines.map((l, idx) =>
           idx === r ? { ...l, color: null, count: 0 } : l
         );
+        const moved = Math.min(line.count, DUEL_MAX_BROKEN_SLOTS - player.brokenTiles.length);
         const nextBroken = [...player.brokenTiles];
-        if (nextBroken.length < DUEL_MAX_BROKEN_SLOTS) {
-          nextBroken.push(color);
-        } else {
-          tower.push(color);
-        }
-        for (let i = 0; i < line.count - 1; i++) tower.push(color);
+        for (let i = 0; i < line.count; i++) (i < moved ? nextBroken : tower).push(color);
         player = { ...player, lines: nextLines, brokenTiles: nextBroken };
         players = pIdx === 0 ? [player, players[1]] : [players[0], player];
-        logs.push(`${player.name}'s row ${r + 1} (${color}) had no valid ceiling slot — 1 tile broke!`);
+        logs.push(`${player.name}'s row ${r + 1} (${color}) had no valid ceiling slot: ${line.count} tile(s) broke!`);
         continue;
+      }
+
+      // Started but incomplete: Bonus Chips can finish the line
+      let spentChipIndices: number[] | null = null;
+      if (line.count < line.capacity) {
+        spentChipIndices = findBonusChipsToComplete(player.bonusChips, color, line.capacity - line.count);
+        if (!spentChipIndices) continue;
       }
 
       // Spend Bonus Chips if used to finish this line

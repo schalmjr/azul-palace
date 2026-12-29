@@ -352,6 +352,44 @@ describe('Azul Duel (2025) Engine', () => {
       expect(getLegalDuelActions(nothingLeft)).toEqual([{ kind: 'pass' }]);
     });
 
+    it('breaks every tile of a line, complete or not, once its 3 domes have no room for the color', () => {
+      const base = inPlay();
+      const noRoomForRed = createPlacedDome(DUEL_DOME_PLATES.find((d) => d.kind === 'special' && !d.cells.includes('red'))!, 0);
+      const fullRow = (p: DuelPlayer) => p.domes.map((d, i) => (i >= 6 ? noRoomForRed : d));
+      const withLine = (p: DuelPlayer, row: number, count: number, domes = p.domes): DuelPlayer => ({
+        ...p,
+        domeTokensLeft: 0,
+        bonusChips: [],
+        hasFirstPlayerToken: false,
+        score: 20,
+        domes,
+        lines: p.lines.map((l, i) => (i === row ? { ...l, color: 'red', count } : l)),
+      });
+      const endRound = (a: DuelPlayer, b: DuelPlayer) => {
+        const start: DuelGameState = {
+          ...base,
+          players: [a, b],
+          bag: [],
+          tower: [],
+          factories: base.factories.map((f) => ({ ...f, sun: [], moon: [] })),
+        };
+        return applyDuelAction(applyDuelAction(start, { kind: 'pass' }), { kind: 'pass' });
+      };
+      const [p0, p1] = base.players;
+
+      // Row 5 complete with 5 tiles: 4 break (-10) and 1 goes to the Tower. Row 5 with 3 of 5: 3 break (-6).
+      const broke = endRound(withLine(p0, 4, 5, fullRow(p0)), withLine(p1, 4, 3, fullRow(p1)));
+      expect(broke.round).toBe(base.round + 1);
+      expect(broke.players.map((p) => p.score)).toEqual([10, 14]);
+      expect(broke.players.map((p) => p.lines[4].count)).toEqual([0, 0]);
+      expect(countTotalDuelColoredTiles(broke)).toBe(8);
+
+      // With a dome still missing in that row, the tiles wait on the line at no cost
+      const waits = endRound(withLine(p0, 4, 5, p0.domes.map((d, i) => (i >= 6 ? null : d))), withLine(p1, 4, 0));
+      expect(waits.players[0].score).toBe(20);
+      expect(waits.players[0].lines[4].count).toBe(5);
+    });
+
     it('sells face-down domes at 1 pt each, then keeps one and returns the rest under the pile in the chosen order', () => {
       const state = inPlay();
       const pile = state.domeDeck.map((p) => p.id);
