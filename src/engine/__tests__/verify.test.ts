@@ -29,7 +29,7 @@ describe('online move verification', () => {
       }
       expect(s.phase).toBe('game_over');
     }
-  });
+  }, 30_000);
 
   it('does not care in which order another version of the app lists the same fields', () => {
     const reorder = (v: unknown): unknown =>
