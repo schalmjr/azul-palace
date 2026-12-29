@@ -85,13 +85,49 @@ export function previewAcquire(
   return { tiles, expansions, fitsStorage };
 }
 
+/** Every hexagon connected to `startKeys` through hexagons that all match `matches`. */
+function collectGroup(
+  player: QgPlayer,
+  startKeys: readonly string[],
+  matches: (tile: QgHexTile) => boolean
+): QgHexTile[] {
+  const visited = new Set<string>();
+  const queue = [...startKeys];
+  const group: QgHexTile[] = [];
+  while (queue.length > 0) {
+    const key = queue.pop()!;
+    if (visited.has(key)) continue;
+    visited.add(key);
+    const cell = player.cells[key];
+    if (!cell?.tile || !matches(cell.tile)) continue;
+    group.push(cell.tile);
+    for (const nb of getHexNeighbors(cell.q, cell.r)) queue.push(nb.key);
+  }
+  return group;
+}
+
 /**
- * Official Queen's Garden adjacency rule:
- * A tile `(color, pattern)` may be placed at empty cell `key` iff:
- * - Either it has 0 adjacent placed tiles, OR
- * - Every adjacent placed tile shares EITHER the same `color` OR the same `pattern`, AND
- * - NO adjacent placed tile is identical (same color AND same pattern)!
+ * Official Queen's Garden placement rule for a hexagon at `(q, r)`:
+ * - It has no adjacent hexagon, or it shares its color or its pattern with AT LEAST ONE of them.
+ * - The color group and the pattern group it creates, extends or joins may not contain two identical hexagons.
  */
+function fitsGarden(player: QgPlayer, q: number, r: number, color: QgColor, pattern: QgPattern): boolean {
+  const neighborKeys = getHexNeighbors(q, r)
+    .map((nb) => nb.key)
+    .filter((key) => Boolean(player.cells[key]?.tile));
+  if (neighborKeys.length === 0) return true;
+
+  const colorGroup = collectGroup(player, neighborKeys, (t) => t.color === color);
+  const patternGroup = collectGroup(player, neighborKeys, (t) => t.pattern === pattern);
+  if (colorGroup.length === 0 && patternGroup.length === 0) return false;
+
+  // Within a color group identical means same pattern, and the other way around
+  const patterns = [pattern, ...colorGroup.map((t) => t.pattern)];
+  const colors = [color, ...patternGroup.map((t) => t.color)];
+  return new Set(patterns).size === patterns.length && new Set(colors).size === colors.length;
+}
+
+/** Whether a tile `(color, pattern)` may be placed on the garden space `targetKey`. */
 export function canPlaceHexAt(
   player: QgPlayer,
   targetKey: string,
@@ -100,17 +136,7 @@ export function canPlaceHexAt(
 ): boolean {
   const cell = player.cells[targetKey];
   if (!cell || cell.feature || cell.tile !== null) return false;
-
-  const neighbors = getHexNeighbors(cell.q, cell.r);
-  for (const nb of neighbors) {
-    const nbCell = player.cells[nb.key];
-    if (!nbCell || !nbCell.tile) continue;
-    const sameColor = nbCell.tile.color === color;
-    const samePattern = nbCell.tile.pattern === pattern;
-    if (sameColor && samePattern) return false; // identical tiles cannot touch!
-    if (!sameColor && !samePattern) return false; // must match color OR pattern!
-  }
-  return true;
+  return fitsGarden(player, cell.q, cell.r, color, pattern);
 }
 
 export interface QgPaymentPlan {
@@ -212,7 +238,7 @@ export function findBestPayment(
   return byColor.expansionIndices.length <= byPattern.expansionIndices.length ? byColor : byPattern;
 }
 
-/** Find a valid petal index (0..5) on open expansion dock `dockIndex` where `(color, pattern)` is legally adjacent to any existing neighbor tiles. */
+/** Find a valid petal index (0..5) on open expansion dock `dockIndex` where `(color, pattern)` may be placed. */
 export function findValidExpansionPetal(
   player: QgPlayer,
   dockIndex: number,
@@ -223,18 +249,7 @@ export function findValidExpansionPetal(
   const petals = getFlowerCoords(dockIndex).filter((c) => !c.isCenter);
 
   for (const petal of petals) {
-    let legal = true;
-    for (const nb of getHexNeighbors(petal.q, petal.r)) {
-      const nbCell = player.cells[nb.key];
-      if (!nbCell || !nbCell.tile) continue;
-      const sameColor = nbCell.tile.color === color;
-      const samePattern = nbCell.tile.pattern === pattern;
-      if ((sameColor && samePattern) || (!sameColor && !samePattern)) {
-        legal = false;
-        break;
-      }
-    }
-    if (legal) return petal.petalIndex;
+    if (fitsGarden(player, petal.q, petal.r, color, pattern)) return petal.petalIndex;
   }
   return null;
 }
