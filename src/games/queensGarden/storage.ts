@@ -1,0 +1,65 @@
+import type { QgGameState } from './types';
+
+export interface QgSavedBundle {
+  version: 1;
+  savedAt: number;
+  state: QgGameState;
+  history: QgGameState[];
+}
+
+const QG_ACTIVE_KEY = 'azul-palace-queens-garden-active-v1';
+const MAX_UNDO_HISTORY = 30;
+
+export function isValidQgState(raw: unknown): raw is QgGameState {
+  if (!raw || typeof raw !== 'object') return false;
+  const s = raw as Partial<QgGameState>;
+  if (s.edition !== 'queens_garden') return false;
+  if (typeof s.gameId !== 'string' || !s.gameId) return false;
+  if (typeof s.round !== 'number' || s.round < 1 || s.round > 4) return false;
+  if (!Array.isArray(s.players) || s.players.length < 2 || s.players.length > 4) return false;
+  if (!Array.isArray(s.roundStack) || !Array.isArray(s.stackTopTiles) || !Array.isArray(s.displayClusters)) return false;
+  if (!Array.isArray(s.bag) || !Array.isArray(s.tower)) return false;
+
+  for (const p of s.players) {
+    if (!p || !p.cells || typeof p.cells !== 'object') return false;
+    if (!Array.isArray(p.storageTiles) || !Array.isArray(p.storageExpansions)) return false;
+  }
+  return true;
+}
+
+export function loadActiveQgGame(): QgSavedBundle | null {
+  try {
+    const raw = localStorage.getItem(QG_ACTIVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<QgSavedBundle>;
+    if (parsed.version !== 1 || !isValidQgState(parsed.state)) return null;
+    const history = Array.isArray(parsed.history) ? parsed.history.filter(isValidQgState) : [];
+    return {
+      version: 1,
+      savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now(),
+      state: parsed.state,
+      history: history.slice(-MAX_UNDO_HISTORY),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function persistActiveQgGame(state: QgGameState, history: QgGameState[]): void {
+  try {
+    const bundle: QgSavedBundle = {
+      version: 1,
+      savedAt: Date.now(),
+      state,
+      history: history.slice(-MAX_UNDO_HISTORY),
+    };
+    localStorage.setItem(QG_ACTIVE_KEY, JSON.stringify(bundle));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function pushQgUndoHistory(history: QgGameState[], prev: QgGameState): QgGameState[] {
+  const next = [...history, prev];
+  return next.length > MAX_UNDO_HISTORY ? next.slice(next.length - MAX_UNDO_HISTORY) : next;
+}

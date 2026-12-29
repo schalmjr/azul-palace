@@ -6,9 +6,9 @@
  * when new sequels are added.
  */
 
-export type EditionId = 'classic' | 'sintra' | 'summer_pavilion' | 'duel' | 'queens_garden';
+export type EditionId = 'classic' | 'sintra' | 'summer_pavilion' | 'queens_garden' | 'duel';
 
-export type PlayableEditionId = 'classic' | 'sintra' | 'summer_pavilion' | 'duel';
+export type PlayableEditionId = 'classic' | 'sintra' | 'summer_pavilion' | 'queens_garden' | 'duel';
 
 export type EditionStatus = 'available' | 'coming_soon';
 
@@ -72,7 +72,7 @@ export const EDITIONS: readonly EditionMeta[] = [
     icon: '✦',
     titleEn: 'Azul: Summer Pavilion',
     titlePt: 'Azul: Pavilhão de Verão',
-    shortTitleEn: 'Summer Pavilion',
+    shortTitleEn: 'Pavilion',
     shortTitlePt: 'Pavilhão',
     taglineEn: 'Six rounds of rotating wild colors, diamond tiles, 7 six-pointed stars, and bonus chains.',
     taglinePt: 'Seis rodadas com cor curinga rotativa, losangos, 7 estrelas de 6 pontas e cadeias de bônus.',
@@ -81,6 +81,23 @@ export const EDITIONS: readonly EditionMeta[] = [
     accentHex: '#9333ea',
     highlightsEn: ['6 Wild Rounds', 'Colored & Monochrome', 'Pillar · Statue · Window'],
     highlightsPt: ['6 Rodadas Curinga', 'Colorido & Monocromático', 'Pilar · Estátua · Janela'],
+  },
+  {
+    id: 'queens_garden',
+    status: 'available',
+    year: 2021,
+    icon: '🌿',
+    titleEn: "Azul: Queen's Garden",
+    titlePt: 'Azul: Jardim da Rainha',
+    shortTitleEn: 'Garden',
+    shortTitlePt: 'Jardim',
+    taglineEn: 'Arrange hexagonal tiles by color and pattern, expand with Pavilions, and score connected royal garden groups.',
+    taglinePt: 'Combine hexágonos por cor e símbolo, expanda com Pavilhões e pontue grupos conectados no jardim real.',
+    playerRangeEn: '2–4 players',
+    playerRangePt: '2–4 jogadores',
+    accentHex: '#16a34a',
+    highlightsEn: ['Hex Tiles', 'Color & Pattern Match', 'Rotary Wheel'],
+    highlightsPt: ['Peças Hexagonais', 'Cor & Símbolo', 'Roda de Pontuação'],
   },
   {
     id: 'duel',
@@ -99,23 +116,6 @@ export const EDITIONS: readonly EditionMeta[] = [
     highlightsEn: ['2-Player Exclusive', 'Dome Plates', 'Sun & Moon Stacks'],
     highlightsPt: ['Exclusivo 2 Jogadores', 'Placas de Cúpula', 'Pilhas Sol & Lua'],
   },
-  {
-    id: 'queens_garden',
-    status: 'coming_soon',
-    year: 2021,
-    icon: '🌿',
-    titleEn: "Queen's Garden",
-    titlePt: 'Jardim da Rainha',
-    shortTitleEn: "Queen's Garden",
-    shortTitlePt: 'Jardim da Rainha',
-    taglineEn: 'Arrange hexagonal garden tiles by color and symbol to adorn the royal courtyard.',
-    taglinePt: 'Combine peças hexagonais por cor e símbolo para projetar o jardim real.',
-    playerRangeEn: '2–4 players',
-    playerRangePt: '2–4 jogadores',
-    accentHex: '#16a34a',
-    highlightsEn: ['Hex Tiles', 'Color & Pattern Match'],
-    highlightsPt: ['Peças Hexagonais', 'Cor & Símbolo'],
-  },
 ] as const;
 
 export const PLAYABLE_EDITIONS: readonly EditionMeta[] = EDITIONS.filter((e) => e.status === 'available');
@@ -126,7 +126,13 @@ export function getEditionMeta(id: EditionId): EditionMeta {
 }
 
 export function isPlayableEdition(id: string): id is PlayableEditionId {
-  return id === 'classic' || id === 'sintra' || id === 'summer_pavilion' || id === 'duel';
+  return (
+    id === 'classic' ||
+    id === 'sintra' ||
+    id === 'summer_pavilion' ||
+    id === 'queens_garden' ||
+    id === 'duel'
+  );
 }
 
 const EDITION_STORAGE_KEY = 'azul-palace-edition-v1';

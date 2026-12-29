@@ -122,6 +122,16 @@ import type { DuelGameState, DuelNewGameOptions } from './games/duel/types';
 import { DuelApp } from './games/duel/components/DuelApp';
 import { DuelSetupModal } from './games/duel/components/DuelSetupModal';
 import { DuelRulesModal } from './games/duel/components/DuelRulesModal';
+import { createQgGame } from './games/queensGarden/reducer';
+import {
+  loadActiveQgGame,
+  persistActiveQgGame,
+  type QgSavedBundle,
+} from './games/queensGarden/storage';
+import type { QgGameState, QgNewGameOptions } from './games/queensGarden/types';
+import { QgApp } from './games/queensGarden/components/QgApp';
+import { QgSetupModal } from './games/queensGarden/components/QgSetupModal';
+import { QgRulesModal } from './games/queensGarden/components/QgRulesModal';
 
 export const App: React.FC = () => {
   const locale = useLocale();
@@ -169,6 +179,11 @@ export const App: React.FC = () => {
   const [duelSetupOpen, setDuelSetupOpen] = useState(false);
   const [duelRulesOpen, setDuelRulesOpen] = useState(false);
 
+  // Local active match & undo history (Queen's Garden)
+  const [qgBundle, setQgBundle] = useState<QgSavedBundle | null>(() => loadActiveQgGame());
+  const [qgSetupOpen, setQgSetupOpen] = useState(false);
+  const [qgRulesOpen, setQgRulesOpen] = useState(false);
+
   const handleStartSpGame = (options: SpNewGameOptions) => {
     const nextState = createSummerPavilionGame(options);
     persistActiveSpGame(nextState, []);
@@ -211,10 +226,24 @@ export const App: React.FC = () => {
     setDuelBundle({ version: 1, savedAt: Date.now(), state: nextState, history: nextHistory });
   };
 
+  const handleStartQgGame = (options: QgNewGameOptions) => {
+    const nextState = createQgGame(options);
+    persistActiveQgGame(nextState, []);
+    setQgBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
+    setSelectedEdition('queens_garden');
+    saveSelectedEdition('queens_garden');
+    setScreen('queens_garden');
+  };
+
+  const handleUpdateQgGame = (nextState: QgGameState, nextHistory: QgGameState[]) => {
+    persistActiveQgGame(nextState, nextHistory);
+    setQgBundle({ version: 1, savedAt: Date.now(), state: nextState, history: nextHistory });
+  };
+
   // After reloading into a new version, go back to the game that was open
   const [resume] = useState(readResume);
   useEffect(clearResume, []);
-  const [screen, setScreen] = useState<'home' | 'game' | 'sintra' | 'summer_pavilion' | 'duel'>(() =>
+  const [screen, setScreen] = useState<'home' | 'game' | 'sintra' | 'summer_pavilion' | 'queens_garden' | 'duel'>(() =>
     resume === 'local' && localBundle ? 'game' : 'home'
   );
 
@@ -862,6 +891,7 @@ export const App: React.FC = () => {
     isGameScreen ||
     (screen === 'summer_pavilion' && Boolean(spBundle)) ||
     (screen === 'sintra' && Boolean(sintraBundle)) ||
+    (screen === 'queens_garden' && Boolean(qgBundle)) ||
     (screen === 'duel' && Boolean(duelBundle));
   // Checked after every render on purpose: closing a dialog must also let the update through
   useEffect(() => {
@@ -989,6 +1019,15 @@ export const App: React.FC = () => {
           onBackHome={() => setScreen('home')}
           onOpenSettings={() => setSettingsOpen(true)}
         />
+      ) : screen === 'queens_garden' && qgBundle ? (
+        <QgApp
+          state={qgBundle.state}
+          history={qgBundle.history}
+          onUpdateState={handleUpdateQgGame}
+          onStartNewGame={handleStartQgGame}
+          onBackHome={() => setScreen('home')}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
       ) : screen === 'home' || !state || !shown ? (
         <HomePage
           selectedEdition={selectedEdition}
@@ -996,6 +1035,7 @@ export const App: React.FC = () => {
           activeGame={localBundle?.state ?? null}
           activeSintraGame={sintraBundle?.state ?? null}
           activeSpGame={spBundle?.state ?? null}
+          activeQgGame={qgBundle?.state ?? null}
           activeDuelGame={duelBundle?.state ?? null}
           user={user}
           myRooms={myRooms}
@@ -1006,6 +1046,7 @@ export const App: React.FC = () => {
           }}
           onContinueSintra={() => setScreen('sintra')}
           onContinueSp={() => setScreen('summer_pavilion')}
+          onContinueQg={() => setScreen('queens_garden')}
           onContinueDuel={() => setScreen('duel')}
           onStartTutorial={handleStartTutorial}
           onStartDaily={handleStartDaily}
@@ -1013,11 +1054,13 @@ export const App: React.FC = () => {
           onOpenSetup={() => setSetupOpen(true)}
           onOpenSintraSetup={() => setSintraSetupOpen(true)}
           onOpenSpSetup={() => setSpSetupOpen(true)}
+          onOpenQgSetup={() => setQgSetupOpen(true)}
           onOpenDuelSetup={() => setDuelSetupOpen(true)}
           onOpenOnline={() => setOnlineOpen(true)}
           onOpenRules={() => setRulesOpen(true)}
           onOpenSintraRules={() => setSintraRulesOpen(true)}
           onOpenSpRules={() => setSpRulesOpen(true)}
+          onOpenQgRules={() => setQgRulesOpen(true)}
           onOpenDuelRules={() => setDuelRulesOpen(true)}
           onOpenSaves={() => setSavesOpen(true)}
           onOpenRecords={() => setRecordsOpen(true)}
@@ -1602,6 +1645,15 @@ export const App: React.FC = () => {
       <DuelRulesModal
         open={duelRulesOpen}
         onClose={() => setDuelRulesOpen(false)}
+      />
+      <QgSetupModal
+        open={qgSetupOpen}
+        onClose={() => setQgSetupOpen(false)}
+        onStart={handleStartQgGame}
+      />
+      <QgRulesModal
+        open={qgRulesOpen}
+        onClose={() => setQgRulesOpen(false)}
       />
 
       {/* Floating Toast Notification */}

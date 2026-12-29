@@ -3,7 +3,6 @@ import type { User } from 'firebase/auth';
 import type { GameState } from '../types/game';
 import {
   PLAYABLE_EDITIONS,
-  UPCOMING_EDITIONS,
   type PlayableEditionId,
 } from '../editions/registry';
 import { formatDayKey, getTodayKey } from '../engine/daily';
@@ -19,6 +18,9 @@ import { SintraPaneTile } from '../games/sintra/components/SintraPaneTile';
 import type { DuelGameState } from '../games/duel/types';
 import { DUEL_COLORS } from '../games/duel/plates';
 import { DuelTile } from '../games/duel/components/DuelTile';
+import type { QgGameState } from '../games/queensGarden/types';
+import { QG_COLORS, QG_PATTERNS } from '../games/queensGarden/hex';
+import { QgHexTileSvg } from '../games/queensGarden/components/QgHexTile';
 import { AzulejoTile } from './AzulejoTile';
 
 interface HomePageProps {
@@ -27,12 +29,14 @@ interface HomePageProps {
   activeGame: GameState | null;
   activeSintraGame: SintraGameState | null;
   activeSpGame: SpGameState | null;
+  activeQgGame: QgGameState | null;
   activeDuelGame: DuelGameState | null;
   user: User | null;
   myRooms: OnlineRoom[];
   onContinue: () => void;
   onContinueSintra: () => void;
   onContinueSp: () => void;
+  onContinueQg: () => void;
   onContinueDuel: () => void;
   onStartTutorial: () => void;
   onStartDaily: () => void;
@@ -40,11 +44,13 @@ interface HomePageProps {
   onOpenSetup: () => void;
   onOpenSintraSetup: () => void;
   onOpenSpSetup: () => void;
+  onOpenQgSetup: () => void;
   onOpenDuelSetup: () => void;
   onOpenOnline: () => void;
   onOpenRules: () => void;
   onOpenSintraRules: () => void;
   onOpenSpRules: () => void;
+  onOpenQgRules: () => void;
   onOpenDuelRules: () => void;
   onOpenSaves: () => void;
   onOpenRecords: () => void;
@@ -57,12 +63,14 @@ export const HomePage: React.FC<HomePageProps> = ({
   activeGame,
   activeSintraGame,
   activeSpGame,
+  activeQgGame,
   activeDuelGame,
   user,
   myRooms,
   onContinue,
   onContinueSintra,
   onContinueSp,
+  onContinueQg,
   onContinueDuel,
   onStartTutorial,
   onStartDaily,
@@ -70,11 +78,13 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenSetup,
   onOpenSintraSetup,
   onOpenSpSetup,
+  onOpenQgSetup,
   onOpenDuelSetup,
   onOpenOnline,
   onOpenRules,
   onOpenSintraRules,
   onOpenSpRules,
+  onOpenQgRules,
   onOpenDuelRules,
   onOpenSaves,
   onOpenRecords,
@@ -88,14 +98,16 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const isClassic = selectedEdition === 'classic';
   const isSintra = selectedEdition === 'sintra';
+  const isQg = selectedEdition === 'queens_garden';
   const isDuel = selectedEdition === 'duel';
   const hasActiveSintra = Boolean(activeSintraGame && activeSintraGame.phase !== 'game_over');
   const hasActiveSp = Boolean(activeSpGame && activeSpGame.phase !== 'game_over');
+  const hasActiveQg = Boolean(activeQgGame && activeQgGame.phase !== 'game_over');
   const hasActiveDuel = Boolean(activeDuelGame && activeDuelGame.phase !== 'game_over');
 
   return (
     <main className="min-h-[100dvh] flex flex-col items-center justify-center px-4 py-8 sm:py-12">
-      <div className="w-full max-w-lg space-y-5">
+      <div className="w-full max-w-xl space-y-5">
         {/* Top utility row */}
         <div className="flex items-center justify-between gap-2">
           <button
@@ -141,6 +153,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <SintraPaneTile key={color} color={color} size="xs" />
                 ))}
               </div>
+            ) : isQg ? (
+              <div className="flex items-center justify-center gap-1" aria-hidden="true">
+                {QG_COLORS.map((color, idx) => (
+                  <QgHexTileSvg key={color} color={color} pattern={QG_PATTERNS[idx]} size="xs" />
+                ))}
+              </div>
             ) : isDuel ? (
               <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
                 {DUEL_COLORS.map((color) => (
@@ -164,13 +182,17 @@ export const HomePage: React.FC<HomePageProps> = ({
                   ? pt
                     ? 'Vitrais de Sintra'
                     : 'Stained Glass of Sintra'
-                  : isDuel
+                  : isQg
                     ? pt
-                      ? 'Azul Duelo'
-                      : 'Azul Duel'
-                    : pt
-                      ? 'Pavilhão de Verão'
-                      : 'Summer Pavilion'}
+                      ? 'Jardim da Rainha'
+                      : "Queen's Garden"
+                    : isDuel
+                      ? pt
+                        ? 'Azul Duelo'
+                        : 'Azul Duel'
+                      : pt
+                        ? 'Pavilhão de Verão'
+                        : 'Summer Pavilion'}
             </h1>
             <p className="text-sm sm:text-base mt-1.5 max-w-md mx-auto" style={{ color: 'var(--text-secondary)' }}>
               {isClassic
@@ -181,22 +203,26 @@ export const HomePage: React.FC<HomePageProps> = ({
                   ? pt
                     ? 'Mova seu Vidraceiro por 8 faixas dupla-face e pontue vitrais em cascata no Palácio de Sintra.'
                     : 'Guide your Glazier across 8 double-sided strips and score cascading stained-glass windows.'
-                  : isDuel
+                  : isQg
                     ? pt
-                      ? 'Duelo estratégico 1v1 com Placas de Cúpula giratórias, pilhas Sol/Lua e Tábuas de Pontuação.'
-                      : 'Head-to-head 2-player strategy with rotatable Dome-Plates, Sun/Moon stacks, and Scoring Tablets.'
-                    : pt
-                      ? 'Seis rodadas de curingas rotativos, losangos brilhantes, 7 estrelas e cadeias de bônus.'
-                      : 'Six rounds of rotating wilds, diamond tiles, 7 six-pointed stars, and bonus tile chains.'}
+                      ? 'Combine hexágonos por cor e símbolo, expanda com Pavilhões e pontue grupos conectados no jardim real.'
+                      : 'Match hexagonal tiles by color and pattern, expand with Pavilions, and score connected garden groups.'
+                    : isDuel
+                      ? pt
+                        ? 'Duelo estratégico 1v1 com Placas de Cúpula giratórias, pilhas Sol/Lua e Tábuas de Pontuação.'
+                        : 'Head-to-head 2-player strategy with rotatable Dome-Plates, Sun/Moon stacks, and Scoring Tablets.'
+                      : pt
+                        ? 'Seis rodadas de curingas rotativos, losangos brilhantes, 7 estrelas e cadeias de bônus.'
+                        : 'Six rounds of rotating wilds, diamond tiles, 7 six-pointed stars, and bonus tile chains.'}
             </p>
           </div>
         </header>
 
-        {/* Edition Switcher Tabs (Classic | Sintra | Summer Pavilion | Duel) */}
+        {/* Edition Switcher Tabs — Complete 5-Edition Azul Collection! */}
         <div
           role="tablist"
           aria-label={pt ? 'Edições de Azul' : 'Azul Editions'}
-          className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl border"
+          className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1.5 rounded-2xl border"
           style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
         >
           {PLAYABLE_EDITIONS.map((ed) => {
@@ -206,9 +232,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                 ? Boolean(activeGame && activeGame.phase !== 'game_over')
                 : ed.id === 'sintra'
                   ? hasActiveSintra
-                  : ed.id === 'duel'
-                    ? hasActiveDuel
-                    : hasActiveSp;
+                  : ed.id === 'queens_garden'
+                    ? hasActiveQg
+                    : ed.id === 'duel'
+                      ? hasActiveDuel
+                      : hasActiveSp;
             return (
               <button
                 key={ed.id}
@@ -226,8 +254,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                 }}
               >
                 <div className="min-w-0">
-                  <div className="text-[11px] sm:text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
-                    <span className="mr-1" aria-hidden="true">
+                  <div className="text-[11px] font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                    <span className="mr-0.5" aria-hidden="true">
                       {ed.icon}
                     </span>
                     {pt ? ed.shortTitlePt : ed.shortTitleEn}
@@ -448,33 +476,69 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
               <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
             </button>
-
-            {/* Coming Soon Sequels Roadmap */}
-            <div
-              className="rounded-2xl p-3.5 border space-y-2"
-              style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
-            >
-              <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                {pt ? 'Próximas Edições da Série Azul' : 'More Azul Editions Coming Next'}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {UPCOMING_EDITIONS.map((ed) => (
-                  <div
-                    key={ed.id}
-                    className="rounded-xl px-2.5 py-2 border opacity-75"
-                    style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-                  >
-                    <div className="text-xs font-bold flex items-center gap-1" style={{ color: 'var(--text-primary)' }}>
-                      <span aria-hidden="true">{ed.icon}</span>
-                      <span className="truncate">{pt ? ed.shortTitlePt : ed.shortTitleEn}</span>
-                    </div>
-                    <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      {pt ? 'Em breve' : 'Coming soon'} · {ed.year}
-                    </div>
+          </div>
+        ) : isQg ? (
+          <div role="tabpanel" aria-labelledby="edition-tab-queens_garden" className="space-y-2.5">
+            {hasActiveQg && activeQgGame && (
+              <button
+                type="button"
+                onClick={onContinueQg}
+                className="w-full rounded-2xl px-5 py-4 text-left shadow-xl transition-transform active:scale-[0.99] cursor-pointer flex items-center justify-between gap-3"
+                style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+              >
+                <div>
+                  <div className="text-base sm:text-lg font-bold">
+                    {pt ? 'Continuar Jardim da Rainha' : "Continue Queen's Garden"}
                   </div>
-                ))}
+                  <div className="text-xs opacity-85 mt-0.5">
+                    {pt ? `Rodada ${activeQgGame.round}/4` : `Round ${activeQgGame.round}/4`} ·{' '}
+                    {activeQgGame.players.map((p) => p.name).join(' vs. ')}
+                  </div>
+                </div>
+                <span className="text-xl font-bold" aria-hidden="true">→</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenQgSetup}
+              className="w-full rounded-2xl px-5 py-4 text-left border shadow-md transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
+              style={{
+                background: !hasActiveQg ? 'var(--accent-primary)' : 'var(--bg-surface)',
+                color: !hasActiveQg ? 'var(--accent-primary-ink)' : 'var(--text-primary)',
+                borderColor: 'var(--border-strong)',
+              }}
+            >
+              <div>
+                <div className="text-base sm:text-lg font-bold">
+                  {pt ? 'Nova Partida — Jardim da Rainha' : "New Queen's Garden Match"}
+                </div>
+                <div className="text-xs opacity-80 mt-0.5">
+                  {pt
+                    ? '2–4 jogadores · 4 rodadas · Hexágonos por cor e símbolo, Pavilhões e Roda de Pontuação'
+                    : '2–4 players · 4 rounds · Color/pattern hex matching, Pavilions & Rotary Wheel'}
+                </div>
               </div>
-            </div>
+              <span className="text-xl" aria-hidden="true">🌿</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenQgRules}
+              className="surface-card w-full rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
+            >
+              <div>
+                <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                  📖 {pt ? 'Como Jogar Jardim da Rainha' : "How to Play Queen's Garden"}
+                </strong>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  {pt
+                    ? 'Custo 1–6 por símbolo, Curingas cercando fontes, expansões e grupos conectados.'
+                    : 'Pattern costs 1–6, surrounding features for Jokers, expansions & connected groups.'}
+                </p>
+              </div>
+              <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
+            </button>
           </div>
         ) : isDuel ? (
           <div role="tabpanel" aria-labelledby="edition-tab-duel" className="space-y-2.5">
@@ -538,33 +602,6 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
               <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
             </button>
-
-            {/* Coming Soon Sequels Roadmap */}
-            <div
-              className="rounded-2xl p-3.5 border space-y-2"
-              style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
-            >
-              <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                {pt ? 'Próxima Edição da Série Azul' : 'Final Azul Edition Coming Next'}
-              </div>
-              <div className="grid grid-cols-1 gap-2">
-                {UPCOMING_EDITIONS.map((ed) => (
-                  <div
-                    key={ed.id}
-                    className="rounded-xl px-2.5 py-2 border opacity-75"
-                    style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-                  >
-                    <div className="text-xs font-bold flex items-center gap-1" style={{ color: 'var(--text-primary)' }}>
-                      <span aria-hidden="true">{ed.icon}</span>
-                      <span className="truncate">{pt ? ed.shortTitlePt : ed.shortTitleEn}</span>
-                    </div>
-                    <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      {pt ? 'Em breve' : 'Coming soon'} · {ed.year}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
           </div>
         ) : (
           <div role="tabpanel" aria-labelledby="edition-tab-summer_pavilion" className="space-y-2.5">
@@ -635,33 +672,6 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
               <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
             </button>
-
-            {/* Coming Soon Sequels Roadmap */}
-            <div
-              className="rounded-2xl p-3.5 border space-y-2"
-              style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
-            >
-              <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                {pt ? 'Próxima Edição da Série Azul' : 'Final Azul Edition Coming Next'}
-              </div>
-              <div className="grid grid-cols-1 gap-2">
-                {UPCOMING_EDITIONS.map((ed) => (
-                  <div
-                    key={ed.id}
-                    className="rounded-xl px-2.5 py-2 border opacity-75"
-                    style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-                  >
-                    <div className="text-xs font-bold flex items-center gap-1" style={{ color: 'var(--text-primary)' }}>
-                      <span aria-hidden="true">{ed.icon}</span>
-                      <span className="truncate">{pt ? ed.shortTitlePt : ed.shortTitleEn}</span>
-                    </div>
-                    <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      {pt ? 'Em breve' : 'Coming soon'} · {ed.year}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
           </div>
         )}
 
@@ -673,7 +683,15 @@ export const HomePage: React.FC<HomePageProps> = ({
           {[
             [
               pt ? '📖 Regras' : '📖 Rules',
-              isClassic ? onOpenRules : isSintra ? onOpenSintraRules : isDuel ? onOpenDuelRules : onOpenSpRules,
+              isClassic
+                ? onOpenRules
+                : isSintra
+                  ? onOpenSintraRules
+                  : isQg
+                    ? onOpenQgRules
+                    : isDuel
+                      ? onOpenDuelRules
+                      : onOpenSpRules,
             ],
             [pt ? '💾 Salvos & Nuvem' : '💾 Saves & Sync', onOpenSaves],
             [pt ? '🏆 Recordes' : '🏆 Records', onOpenRecords],

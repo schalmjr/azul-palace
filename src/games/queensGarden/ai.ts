@@ -1,0 +1,213 @@
+import type { AIDifficulty } from '../../types/game';
+import { getHexNeighbors, QG_PATTERN_VALUE, QG_ROUND_WHEEL } from './hex';
+import {
+  findBestPayment,
+  getLegalQgActions,
+  previewAcquire,
+} from './rules';
+import type { QgAction, QgColor, QgGameState, QgPattern } from './types';
+
+export interface QgCoachAdvice {
+  action: QgAction;
+  reasonEn: string;
+  reasonPt: string;
+}
+
+const COLOR_EN: Record<QgColor, string> = {
+  purple: 'Purple',
+  blue: 'Blue',
+  green: 'Dark Green',
+  lime: 'Light Green',
+  yellow: 'Yellow',
+  red: 'Red',
+};
+const COLOR_PT: Record<QgColor, string> = {
+  purple: 'Roxo',
+  blue: 'Azul',
+  green: 'Verde Escuro',
+  lime: 'Verde Claro',
+  yellow: 'Amarelo',
+  red: 'Vermelho',
+};
+
+const PATTERN_EN: Record<QgPattern, string> = {
+  tree: 'Tree (1)',
+  bird: 'Bird (2)',
+  butterfly: 'Butterfly (3)',
+  flower: 'Flower (4)',
+  star: 'Star (5)',
+  mosaic: 'Mosaic (6)',
+};
+const PATTERN_PT: Record<QgPattern, string> = {
+  tree: 'Árvore (1)',
+  bird: 'Pássaro (2)',
+  butterfly: 'Borboleta (3)',
+  flower: 'Flor (4)',
+  star: 'Estrela (5)',
+  mosaic: 'Mosaico (6)',
+};
+
+function scoreQgAction(state: QgGameState, action: QgAction, difficulty: AIDifficulty): number {
+  const player = state.players[state.currentPlayerIndex];
+  const curWheel = QG_ROUND_WHEEL[state.round] ?? [];
+
+  if (action.kind === 'pass') {
+    // Pass when storage is empty or no worthwhile actions left
+    return player.storageTiles.length === 0 ? 1.5 : -2.5;
+  }
+
+  if (action.kind === 'acquire_color' || action.kind === 'acquire_pattern') {
+    const criteria =
+      action.kind === 'acquire_color'
+        ? { kind: 'color' as const, color: action.color }
+        : { kind: 'pattern' as const, pattern: action.pattern };
+    const prev = previewAcquire(state, player, criteria);
+    let score = prev.tiles.length * 3.4 + prev.expansions.length * 4.5;
+    // Slight caution in Round 4 so we don't hoard unplayable tiles that cost negative points!
+    if (state.round === 4 && player.storageTiles.length >= 6) {
+      score -= 4.5;
+    }
+    // Bonus if acquired color/pattern matches current wheel
+    for (const w of curWheel) {
+      if (action.kind === 'acquire_color' && w.kind === 'color' && w.color === action.color) score += 2.0;
+      if (action.kind === 'acquire_pattern' && w.kind === 'pattern' && w.pattern === action.pattern) score += 2.2;
+    }
+    return score;
+  }
+
+  if (action.kind === 'place_tile') {
+    const tile = player.storageTiles[action.tileIndex];
+    const cell = player.cells[action.targetKey];
+    if (!tile || !cell) return -99;
+    const payment = findBestPayment(player, tile.color, tile.pattern, {
+      kind: 'tile',
+      index: action.tileIndex,
+    });
+    if (!payment) return -99;
+
+    const val = QG_PATTERN_VALUE[tile.pattern];
+    let score = 7.5 + val * 1.9 - payment.jokersUsed * 2.2 - payment.expansionIndices.length * 3.0;
+
+    // Reward wheel matches (for current & upcoming rounds!)
+    for (const w of curWheel) {
+      if (w.kind === 'color' && w.color === tile.color) score += w.pointsPerHex * 1.6;
+      if (w.kind === 'pattern' && w.pattern === tile.pattern) score += w.pointsPerHex * 1.6;
+    }
+
+    // Reward building connected groups + encircling garden features for free Jokers!
+    let matchingNeighbors = 0;
+    let adjacentFeatures = 0;
+    for (const nb of getHexNeighbors(cell.q, cell.r)) {
+      const nbCell = player.cells[nb.key];
+      if (!nbCell) continue;
+      if (nbCell.tile) matchingNeighbors++;
+      if (nbCell.feature && !nbCell.featureScored) {
+        adjacentFeatures++;
+        // Check if this completes the ring of 6!
+        const filledAround = getHexNeighbors(nbCell.q, nbCell.r).filter(
+          (x) => x.key === cell.key || Boolean(player.cells[x.key]?.tile)
+        ).length;
+        if (filledAround === 6) score += 8.5;
+      }
+    }
+    score += matchingNeighbors * (difficulty === 'apprentice' ? 1.5 : 3.2) + adjacentFeatures * 1.1;
+
+    // Round 4 urgency: placing avoids negative leftover penalty!
+    if (state.round === 4) score += val * 1.2 + payment.tileIndices.length * 1.8;
+
+    return score;
+  }
+
+  if (action.kind === 'place_expansion') {
+    const exp = player.storageExpansions[action.expansionIndex];
+    if (!exp) return -99;
+    const payment = findBestPayment(player, exp.color, exp.pattern, {
+      kind: 'expansion',
+      index: action.expansionIndex,
+    });
+    if (!payment) return -99;
+    const val = QG_PATTERN_VALUE[exp.pattern];
+    // Pavilions give +1 pt every remaining round + 5 new empty hexes + 1 free printed hex!
+    const roundsLeft = 5 - state.round;
+    return 8.0 + val * 1.6 + roundsLeft * 1.8 - payment.jokersUsed * 2.4;
+  }
+
+  // buy_facedown_expansion (-6 pts) -> rarely worth it unless board is almost full
+  const openEmpty = Object.values(player.cells).filter((c) => !c.feature && c.tile === null).length;
+  return openEmpty <= 3 && state.round <= 3 ? 3.5 : -8.0;
+}
+
+export function chooseQgAIAction(state: QgGameState, difficulty: AIDifficulty): QgAction {
+  const actions = getLegalQgActions(state);
+  if (actions.length <= 1) return actions[0];
+
+  let best = actions[0];
+  let bestScore = -Infinity;
+
+  for (let i = 0; i < actions.length; i++) {
+    let s = scoreQgAction(state, actions[i], difficulty);
+    if (difficulty === 'apprentice') {
+      const jitter = (((state.rngState ^ ((i + 1) * 2654435761)) >>> 0) % 100) / 100;
+      s += jitter * 6.5;
+    } else if (difficulty === 'artisan') {
+      const jitter = (((state.rngState ^ ((i + 1) * 1597334677)) >>> 0) % 100) / 100;
+      s += jitter * 1.5;
+    }
+    if (s > bestScore) {
+      bestScore = s;
+      best = actions[i];
+    }
+  }
+
+  return best;
+}
+
+export function getQgCoachAdvice(state: QgGameState): QgCoachAdvice | null {
+  if (state.phase !== 'play') return null;
+  const action = chooseQgAIAction(state, 'master');
+  if (!action) return null;
+  const player = state.players[state.currentPlayerIndex];
+
+  switch (action.kind) {
+    case 'acquire_color':
+      return {
+        action,
+        reasonEn: `Acquire all distinct ${COLOR_EN[action.color]} hexes from the Display to build color groups and pay costs cleanly.`,
+        reasonPt: `Colete todos os hexágonos distintos da cor ${COLOR_PT[action.color]} para formar grupos e pagar custos.`,
+      };
+    case 'acquire_pattern':
+      return {
+        action,
+        reasonEn: `Acquire all distinct ${PATTERN_EN[action.pattern]} hexes from the Display.`,
+        reasonPt: `Colete todos os hexágonos distintos de ${PATTERN_PT[action.pattern]} na mesa.`,
+      };
+    case 'place_tile': {
+      const t = player.storageTiles[action.tileIndex];
+      return {
+        action,
+        reasonEn: `Plant your ${COLOR_EN[t.color]} ${PATTERN_EN[t.pattern]} onto the highlighted hex to grow your garden groups.`,
+        reasonPt: `Plante ${PATTERN_PT[t.pattern]} ${COLOR_PT[t.color]} no hexágono destacado para expandir seus grupos.`,
+      };
+    }
+    case 'place_expansion': {
+      const e = player.storageExpansions[action.expansionIndex];
+      return {
+        action,
+        reasonEn: `Install your ${COLOR_EN[e.color]} ${PATTERN_EN[e.pattern]} Pavilion Expansion to unlock 5 new spaces and +1 pt/round.`,
+        reasonPt: `Instale sua Expansão de Pavilhão (${PATTERN_PT[e.pattern]} ${COLOR_PT[e.color]}) para abrir 5 espaços e +1 pt/rodada.`,
+      };
+    }
+    case 'buy_facedown_expansion':
+      return {
+        action,
+        reasonEn: 'Buy a blank Expansion (-6 pts) to open 7 fresh garden hexes.',
+        reasonPt: 'Compre uma Expansão em branco (-6 pts) para abrir 7 novos espaços.',
+      };
+    case 'pass':
+      return {
+        action,
+        reasonEn: 'Pass now to enter Round Wheel Scoring without taking unplayable tiles.',
+        reasonPt: 'Passe agora para pontuar na Roda da Rodada sem acumular peças sobrando.',
+      };
+  }
+}
