@@ -23,7 +23,7 @@ export const SintraRulesModal: React.FC<SintraRulesModalProps> = ({ open, onClos
         },
         {
           title: '3. Vidro Quebrado & Peça Inicial',
-          body: 'Você é obrigado a colocar em uma faixa alcançável se existir espaço da cor escolhida (ou espaço cinza curinga ★). Vidros excedentes — ou o primeiro jogador a pegar do Centro — avançam na Trilha de Vidro Quebrado (0 até -18). Passar de -18 desconta 18 pontos imediatamente e reinicia a trilha.',
+          body: 'Você é obrigado a colocar em uma faixa alcançável se existir espaço da cor escolhida (ou espaço cinza curinga ★). Vidros excedentes — ou o primeiro jogador a pegar do Centro — avançam na Trilha de Vidro Quebrado (0 até -18). Chegar a -18 desconta 18 pontos na hora e leva o marcador de volta ao 0.',
         },
         {
           title: '4. Completando uma Faixa (Pontuação em Cascata!)',
@@ -45,7 +45,7 @@ export const SintraRulesModal: React.FC<SintraRulesModalProps> = ({ open, onClos
         },
         {
           title: '3. Broken Glass & Starting Player',
-          body: 'If any reachable strip has a matching space (or gray ★ wild space), you must place there. Excess panes that do not fit — and being first to take from the Center — advance your marker down the Broken Glass Track (0 to -18). Stepping past -18 immediately deducts 18 points and wraps around.',
+          body: 'If any reachable strip has a matching space (or gray ★ wild space), you must place there. Excess panes that do not fit — and being first to take from the Center — advance your marker down the Broken Glass Track (0 to -18). Reaching -18 costs 18 points at once and puts the marker back at 0.',
         },
         {
           title: '4. Completing a Strip (Cascading Window Scoring!)',

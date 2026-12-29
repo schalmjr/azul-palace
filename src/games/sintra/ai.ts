@@ -46,9 +46,9 @@ function incrementalBrokenCost(brokenStep: number, addedSteps: number): number {
   for (let i = 0; i < addedSteps; i++) {
     const prevPen = SINTRA_BROKEN_PENALTIES[step];
     step++;
-    if (step >= SINTRA_BROKEN_PENALTIES.length) {
-      total += 18 - prevPen + 1;
-      step = 1;
+    if (step >= SINTRA_BROKEN_PENALTIES.length - 1) {
+      total += 18 - prevPen;
+      step = 0;
     } else {
       total += SINTRA_BROKEN_PENALTIES[step] - prevPen;
     }

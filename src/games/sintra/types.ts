@@ -51,7 +51,7 @@ export interface SintraPlayer {
   windows: SintraWindowColumn[];
   /** Current column index (0..7) above which the Glazier pawn stands. */
   glazierPos: number;
-  /** Position on the Broken Glass track (0..8 -> penalties 0,-1,-2,-4,-6,-8,-11,-14,-18). */
+  /** Position on the Broken Glass track (0..8, see SINTRA_BROKEN_PENALTIES). */
   brokenStep: number;
   /** Total penalty already deducted mid-game from wrapping past -18 (for tie-break & stats). */
   wrappedBrokenPenalty: number;

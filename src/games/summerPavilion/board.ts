@@ -46,14 +46,14 @@ export const SP_NUMBER_COMPLETE_BONUS: Record<1 | 2 | 3 | 4, number> = {
   4: 16,
 };
 
-/** Clockwise order of the 6 outer stars starting from 12 o'clock. */
+/** Clockwise order of the 6 outer stars on the printed board, starting at the upper right. */
 export const SP_OUTER_STARS: readonly SpTileColor[] = [
-  'purple', // j=0: 12 o'clock (-90°)
-  'green',  // j=1: 2 o'clock (-30°)
-  'orange', // j=2: 4 o'clock (+30°)
-  'red',    // j=3: 6 o'clock (+90°)
-  'blue',   // j=4: 8 o'clock (+150°)
-  'yellow', // j=5: 10 o'clock (+210°)
+  'red',    // j=0: upper right (-60°)
+  'blue',   // j=1: right (0°)
+  'yellow', // j=2: lower right (+60°)
+  'green',  // j=3: lower left (+120°)
+  'purple', // j=4: left (+180°)
+  'orange', // j=5: upper left (+240°)
 ] as const;
 
 export const SP_ALL_STARS: readonly SpStarId[] = ['center', ...SP_OUTER_STARS] as const;
@@ -93,11 +93,11 @@ export interface SpDiamondGeometry {
 }
 
 /**
- * Every star has 6 diamond petals pointing along θ_k = -120° + k * 60° (k = 0..5).
- * Outer star j sits at distance 3 * S from center along φ_j = -90° + j * 60°.
+ * Every star has 6 diamond petals pointing along θ_k = -90° + k * 60° (k = 0..5).
+ * Outer star j sits at distance 3 * S from center along φ_j = -60° + j * 60°.
  */
 export const SP_STAR_GEOMETRIES: Record<SpStarId, SpStarGeometry> = (() => {
-  const angles = [0, 1, 2, 3, 4, 5].map((k) => -120 + k * 60);
+  const angles = [0, 1, 2, 3, 4, 5].map((k) => -90 + k * 60);
   const map = {} as Record<SpStarId, SpStarGeometry>;
 
   map.center = {
@@ -109,7 +109,7 @@ export const SP_STAR_GEOMETRIES: Record<SpStarId, SpStarGeometry> = (() => {
   };
 
   SP_OUTER_STARS.forEach((color, j) => {
-    const phi = (-90 + j * 60) * DEG;
+    const phi = (-60 + j * 60) * DEG;
     map[color] = {
       starId: color,
       coloredRequirement: color,
@@ -182,6 +182,7 @@ export const SP_DIAMOND_GEOMETRIES: Record<SpStarId, readonly SpDiamondGeometry[
  * On B-side (Monochrome):
  * - Every star still has all 6 numbers {1,2,3,4,5,6} (preserving all-7 sets of 1..4),
  *   but permuted per star so Pillars, Statues, and Windows require fresh cost combinations.
+ *   The order within each star is our own: the printed numbers of this side are not confirmed yet.
  */
 const COLORED_OUTER_OFFSETS: readonly number[] = [5, 6, 1, 2, 3, 4];
 
@@ -201,7 +202,7 @@ export function getSpaceCost(boardSide: SpBoardSide, starId: SpStarId, slotIndex
     return MONOCHROME_STAR_NUMBERS[starId][idx];
   }
   if (starId === 'center') {
-    return idx + 1; // 1, 2, 3, 4, 5, 6 clockwise from 11 o'clock
+    return idx + 1; // 1, 2, 3, 4, 5, 6 clockwise from the top
   }
   const j = SP_OUTER_STARS.indexOf(starId);
   const offset = (idx - j + 6) % 6;
@@ -219,7 +220,7 @@ export const SP_BONUS_SPACES: readonly SpBonusSpaceDef[] = (() => {
 
   // 6 Pillars (between center and outer star j)
   SP_OUTER_STARS.forEach((starId, j) => {
-    const phi = (-90 + j * 60) * DEG;
+    const phi = (-60 + j * 60) * DEG;
     const x = BOARD_CX + 1.5 * RHOMBUS_SIDE * Math.cos(phi);
     const y = BOARD_CY + 1.5 * RHOMBUS_SIDE * Math.sin(phi);
     const adjacent: SpSlotRef[] = [
@@ -263,7 +264,7 @@ export const SP_BONUS_SPACES: readonly SpBonusSpaceDef[] = (() => {
 
   // 6 Windows (outward notch of each outer star j)
   SP_OUTER_STARS.forEach((starId, j) => {
-    const phi = (-90 + j * 60) * DEG;
+    const phi = (-60 + j * 60) * DEG;
     const x = BOARD_CX + 4.35 * RHOMBUS_SIDE * Math.cos(phi);
     const y = BOARD_CY + 4.35 * RHOMBUS_SIDE * Math.sin(phi);
     const adjacent: SpSlotRef[] = [

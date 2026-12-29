@@ -246,7 +246,7 @@ export const App: React.FC = () => {
     replaceEditionMatch(qgBundle?.state, () => {
       const nextState = createQgGame(options);
       persistActiveQgGame(nextState, []);
-      setQgBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
+      setQgBundle({ version: 2, savedAt: Date.now(), state: nextState, history: [] });
       setSelectedEdition('queens_garden');
       saveSelectedEdition('queens_garden');
       setScreen('queens_garden');
@@ -255,7 +255,7 @@ export const App: React.FC = () => {
 
   const handleUpdateQgGame = (nextState: QgGameState, nextHistory: QgGameState[]) => {
     persistActiveQgGame(nextState, nextHistory);
-    setQgBundle({ version: 1, savedAt: Date.now(), state: nextState, history: nextHistory });
+    setQgBundle({ version: 2, savedAt: Date.now(), state: nextState, history: nextHistory });
   };
 
   // After reloading into a new version, go back to the game that was open

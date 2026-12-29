@@ -1,16 +1,16 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocale } from '../../../i18n';
 import { QG_COLORS, QG_PATTERN_VALUE, QG_PATTERNS, QG_ROUND_WHEEL } from '../hex';
-import { previewAcquire } from '../rules';
-import type { QgAction, QgColor, QgGameState, QgPattern } from '../types';
-import { QG_COLOR_VISUALS, QG_PATTERN_VISUALS, QgHexTileSvg, QgJokerHexBadge } from './QgHexTile';
+import { findAcquireSources, previewAcquire, type QgAcquireCriteria } from '../rules';
+import type { QgAction, QgColor, QgGameState, QgPattern, QgTakeChoice } from '../types';
+import { QG_COLOR_VISUALS, QG_PATTERN_VISUALS, QgHexTileSvg } from './QgHexTile';
 
 interface QgDisplayAreaProps {
   state: QgGameState;
   interactive: boolean;
   coachAction: QgAction | null;
-  onAcquireColor: (color: QgColor) => void;
-  onAcquirePattern: (pattern: QgPattern) => void;
+  onAcquireColor: (color: QgColor, take?: QgTakeChoice) => void;
+  onAcquirePattern: (pattern: QgPattern, take?: QgTakeChoice) => void;
 }
 
 export const QgDisplayArea: React.FC<QgDisplayAreaProps> = ({
@@ -24,6 +24,43 @@ export const QgDisplayArea: React.FC<QgDisplayAreaProps> = ({
   const pt = locale === 'pt-BR';
   const curPlayer = state.players[state.currentPlayerIndex];
   const curWheel = QG_ROUND_WHEEL[state.round] ?? [];
+
+  // Open while the player decides which of several identical hexagons to take
+  const [choice, setChoice] = useState<{ criteria: QgAcquireCriteria; take: QgTakeChoice } | null>(null);
+  useEffect(() => setChoice(null), [state.turnNumber, state.currentPlayerIndex]);
+
+  const acquire = (criteria: QgAcquireCriteria, take?: QgTakeChoice) =>
+    criteria.kind === 'color' ? onAcquireColor(criteria.color, take) : onAcquirePattern(criteria.pattern, take);
+
+  const startAcquire = (criteria: QgAcquireCriteria) => {
+    const duplicates = [...findAcquireSources(state, criteria)].filter(([, sources]) => sources.length > 1);
+    if (duplicates.length === 0) return acquire(criteria);
+    // Start from the places the game would pick itself, which are known to fit in storage
+    const preview = previewAcquire(state, curPlayer, criteria);
+    const taken = new Set([
+      ...preview.tiles.map((t) => (t.from === 'stack' ? 'stack' : state.displayClusters[t.from].id) + t.tile.color + t.tile.pattern),
+      ...preview.expansions.map((e) => state.displayClusters[e.clusterIndex].id + e.expansion.color + e.expansion.pattern),
+    ]);
+    const take: QgTakeChoice = {};
+    for (const [key, sources] of duplicates) {
+      take[key] = (sources.find((s) => taken.has(s.sourceId + key.replace(':', ''))) ?? sources[0]).sourceId;
+    }
+    setChoice({ criteria, take });
+  };
+
+  const choiceSources = choice
+    ? [...findAcquireSources(state, choice.criteria)].filter(([, sources]) => sources.length > 1)
+    : [];
+  // previewAcquire swaps sources when a choice would not fit, so compare with what was asked for
+  const choiceFits =
+    choice !== null &&
+    (() => {
+      const p = previewAcquire(state, curPlayer, choice.criteria, choice.take);
+      const wantedExpansions = [...findAcquireSources(state, choice.criteria)].filter(
+        ([key, sources]) => (sources.find((s) => s.sourceId === choice.take[key]) ?? sources[0]).kind === 'expansion'
+      ).length;
+      return p.fitsStorage && p.expansions.length === wantedExpansions;
+    })();
 
   return (
     <section
@@ -78,7 +115,6 @@ export const QgDisplayArea: React.FC<QgDisplayAreaProps> = ({
           <div className="flex items-center gap-2 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
             <span title={pt ? 'Peças na bolsa' : 'Tiles in bag'}>🎒 {state.bag.length}</span>
             <span title={pt ? 'Torre de descarte' : 'Tower discard'}>🗼 {state.tower.length}</span>
-            <QgJokerHexBadge count={state.jokerSupply} />
           </div>
         </div>
       </div>
@@ -161,6 +197,83 @@ export const QgDisplayArea: React.FC<QgDisplayAreaProps> = ({
           </div>
         </div>
 
+        {interactive && choice && (
+          <div
+            role="group"
+            aria-label={pt ? 'Escolher entre hexágonos idênticos' : 'Choose between identical hexagons'}
+            className="rounded-xl border p-2.5 space-y-2"
+            style={{ background: 'var(--bg-surface-alt)', borderColor: 'var(--accent-primary)' }}
+          >
+            <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+              {pt
+                ? 'Há hexágonos idênticos e você leva só um de cada. De onde quer pegar?'
+                : 'Some hexagons are identical and you take only one of each. Where from?'}
+            </p>
+            {choiceSources.map(([key, sources]) => (
+              <div key={key} className="flex flex-wrap gap-1.5">
+                {sources.map((source) => {
+                  const cluster = state.displayClusters.find((c) => c.id === source.sourceId);
+                  const tiles = source.sourceId === 'stack' ? state.stackTopTiles : cluster?.tiles ?? [];
+                  const chosen = choice.take[key] === source.sourceId;
+                  const hex = source.kind === 'tile' ? source.tile : source.expansion;
+                  const isLast = source.kind === 'tile' && source.from !== 'stack' && tiles.length === 1;
+                  return (
+                    <button
+                      key={source.sourceId}
+                      type="button"
+                      aria-pressed={chosen}
+                      onClick={() => setChoice({ ...choice, take: { ...choice.take, [key]: source.sourceId } })}
+                      className={`flex items-center gap-1 rounded-xl px-2 py-1 border text-[11px] font-semibold cursor-pointer ${
+                        chosen ? 'ring-2 ring-amber-400' : ''
+                      }`}
+                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                    >
+                      <QgHexTileSvg color={hex.color} pattern={hex.pattern} size="xs" />
+                      <span>
+                        {source.kind === 'expansion'
+                          ? pt ? 'a Expansão 🏛️' : 'the Expansion 🏛️'
+                          : source.from === 'stack'
+                            ? pt ? 'da pilha' : 'from the stack'
+                            : isLast
+                              ? pt ? 'da mesa (vira a Expansão)' : 'from the display (flips the Expansion)'
+                              : pt ? 'da mesa, junto de' : 'from the display, next to'}
+                      </span>
+                      {source.kind === 'tile' && source.from !== 'stack' &&
+                        tiles
+                          .filter((t) => t.id !== source.tile.id)
+                          .map((t) => <QgHexTileSvg key={t.id} color={t.color} pattern={t.pattern} size="xs" dim />)}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+            {!choiceFits && (
+              <p className="text-[11px]" style={{ color: '#fca5a5' }}>
+                {pt ? 'Esta escolha não cabe no armazém.' : 'This choice does not fit in storage.'}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={!choiceFits}
+                onClick={() => acquire(choice.criteria, choice.take)}
+                className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-40"
+                style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+              >
+                {pt ? 'Coletar' : 'Acquire'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setChoice(null)}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              >
+                {pt ? 'Cancelar' : 'Cancel'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* 1-Click Acquire by Color OR by Pattern */}
         <div className="space-y-2 pt-1 border-t border-white/10">
           <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
@@ -178,7 +291,7 @@ export const QgDisplayArea: React.FC<QgDisplayAreaProps> = ({
                   key={color}
                   type="button"
                   disabled={!canClick}
-                  onClick={() => canClick && onAcquireColor(color)}
+                  onClick={() => canClick && startAcquire({ kind: 'color', color })}
                   className={`rounded-xl px-2 py-1.5 border text-[11px] font-bold flex items-center justify-between gap-1 transition-all ${
                     canClick ? 'cursor-pointer hover:scale-[1.03] shadow' : 'opacity-35 cursor-not-allowed'
                   } ${isCoach ? 'ring-2 ring-cyan-300 animate-pulse' : ''}`}
@@ -214,7 +327,7 @@ export const QgDisplayArea: React.FC<QgDisplayAreaProps> = ({
                   key={pattern}
                   type="button"
                   disabled={!canClick}
-                  onClick={() => canClick && onAcquirePattern(pattern)}
+                  onClick={() => canClick && startAcquire({ kind: 'pattern', pattern })}
                   className={`rounded-xl px-2 py-1.5 border text-[11px] font-bold flex items-center justify-between gap-1 transition-all ${
                     canClick ? 'cursor-pointer hover:scale-[1.03]' : 'opacity-35 cursor-not-allowed'
                   } ${isCoach ? 'ring-2 ring-cyan-300 animate-pulse' : ''}`}

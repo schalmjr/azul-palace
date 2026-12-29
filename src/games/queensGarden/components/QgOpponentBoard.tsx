@@ -94,7 +94,7 @@ export const QgOpponentBoard: React.FC<QgOpponentBoardProps> = ({
           <div>🌿 {pt ? `Plantados: ${plantedCount}` : `Planted: ${plantedCount}`}</div>
           <div>🧰 {pt ? `Armazém: ${player.storageTiles.length}` : `Stored: ${player.storageTiles.length}`}</div>
           <div>🃏 {pt ? `Curingas: ${player.jokers}` : `Jokers: ${player.jokers}`}</div>
-          <div>🏛️ {pt ? `Expansões: ${player.unlockedDocks.length}/5` : `Expansions: ${player.unlockedDocks.length}/5`}</div>
+          <div>🏛️ {pt ? `Expansões: ${player.unlockedDocks.length}/6` : `Expansions: ${player.unlockedDocks.length}/6`}</div>
         </div>
       </div>
     </article>

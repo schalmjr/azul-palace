@@ -20,6 +20,7 @@ import type {
   QgHexTile,
   QgPattern,
   QgPlayer,
+  QgTakeChoice,
 } from './types';
 
 export interface QgAcquirePreview {
@@ -28,61 +29,84 @@ export interface QgAcquirePreview {
   fitsStorage: boolean;
 }
 
+export type QgAcquireCriteria = { kind: 'color'; color: QgColor } | { kind: 'pattern'; pattern: QgPattern };
+
+export type QgAcquireSource = {
+  hexKey: string;
+  /** Display cluster id, or 'stack' for the round stack. */
+  sourceId: string;
+} & (
+  | { kind: 'tile'; from: 'stack' | number; tileIndex: number; tile: QgHexTile }
+  | { kind: 'expansion'; clusterIndex: number; expansion: QgExpansionDef }
+);
+
+/** Every matching hexagon in the display area, with each place it can be taken from (display first). */
+export function findAcquireSources(
+  state: QgGameState,
+  criteria: QgAcquireCriteria
+): Map<string, QgAcquireSource[]> {
+  const found = new Map<string, QgAcquireSource[]>();
+  const matches = (h: { color: QgColor; pattern: QgPattern }) =>
+    criteria.kind === 'color' ? h.color === criteria.color : h.pattern === criteria.pattern;
+  const add = (source: QgAcquireSource) => {
+    const list = found.get(source.hexKey) ?? [];
+    // Two identical tiles in the same place make no difference
+    if (!list.some((s) => s.sourceId === source.sourceId)) list.push(source);
+    found.set(source.hexKey, list);
+  };
+  const addTiles = (tiles: readonly QgHexTile[], from: 'stack' | number, sourceId: string) =>
+    tiles.forEach((tile, tileIndex) => {
+      if (matches(tile)) add({ kind: 'tile', hexKey: `${tile.color}:${tile.pattern}`, sourceId, from, tileIndex, tile });
+    });
+
+  state.displayClusters.forEach((cluster, clusterIndex) => {
+    if (!cluster.flipped) return addTiles(cluster.tiles, clusterIndex, cluster.id);
+    const expansion = cluster.expansion;
+    if (matches(expansion)) {
+      add({ kind: 'expansion', hexKey: `${expansion.color}:${expansion.pattern}`, sourceId: cluster.id, clusterIndex, expansion });
+    }
+  });
+  addTiles(state.stackTopTiles, 'stack', 'stack');
+  return found;
+}
+
 /**
  * Preview exactly which tiles & face-up expansions a player would acquire by declaring `color` or `pattern`.
  * Official Queen's Garden rule:
  * - Declare a `color`: take all tiles & flipped expansions of that `color` with DISTINCT patterns (max 1 per identical `(color, pattern)`).
  * - Declare a `pattern`: take all tiles & flipped expansions of that `pattern` with DISTINCT colors (max 1 per identical `(color, pattern)`).
+ * - Of identical hexagons in several places, `take` says which one; otherwise the display comes before the stack.
  * - Must fit in Storage (`storageTiles.length + jokers + takenTiles <= 12` AND `storageExpansions.length + takenExpansions <= 2`).
  */
 export function previewAcquire(
   state: QgGameState,
   player: QgPlayer,
-  criteria: { kind: 'color'; color: QgColor } | { kind: 'pattern'; pattern: QgPattern }
+  criteria: QgAcquireCriteria,
+  take: QgTakeChoice = {}
 ): QgAcquirePreview {
-  const seenKey = new Set<string>();
-  const tiles: QgAcquirePreview['tiles'] = [];
-  const expansions: QgAcquirePreview['expansions'] = [];
-
-  const matches = (c: QgColor, p: QgPattern) =>
-    criteria.kind === 'color' ? c === criteria.color : p === criteria.pattern;
-
-  // 1. Check tiles on open display clusters first, plus flipped expansions
-  state.displayClusters.forEach((cluster, cIdx) => {
-    if (cluster.flipped) {
-      const exp = cluster.expansion;
-      const key = `${exp.color}:${exp.pattern}`;
-      if (matches(exp.color, exp.pattern) && !seenKey.has(key)) {
-        seenKey.add(key);
-        expansions.push({ clusterIndex: cIdx, expansion: exp });
-      }
-    } else {
-      cluster.tiles.forEach((tile, tIdx) => {
-        const key = `${tile.color}:${tile.pattern}`;
-        if (matches(tile.color, tile.pattern) && !seenKey.has(key)) {
-          seenKey.add(key);
-          tiles.push({ from: cIdx, tileIndex: tIdx, tile });
-        }
-      });
-    }
-  });
-
-  // 2. Check tiles sitting on top of the current Round Stack
-  state.stackTopTiles.forEach((tile, tIdx) => {
-    const key = `${tile.color}:${tile.pattern}`;
-    if (matches(tile.color, tile.pattern) && !seenKey.has(key)) {
-      seenKey.add(key);
-      tiles.push({ from: 'stack', tileIndex: tIdx, tile });
-    }
-  });
-
+  const options = [...findAcquireSources(state, criteria).values()];
   const usedTileSlots = player.storageTiles.length + player.jokers;
-  const fitsStorage =
-    (tiles.length > 0 || expansions.length > 0) &&
-    usedTileSlots + tiles.length <= QG_STORAGE_TILE_LIMIT &&
-    player.storageExpansions.length + expansions.length <= QG_STORAGE_EXPANSION_LIMIT;
 
-  return { tiles, expansions, fitsStorage };
+  const pick = (prefer: 'chosen' | 'tile' | 'expansion'): QgAcquirePreview => {
+    const tiles: QgAcquirePreview['tiles'] = [];
+    const expansions: QgAcquirePreview['expansions'] = [];
+    for (const sources of options) {
+      const chosen = sources.find((s) => s.sourceId === take[s.hexKey]);
+      const source = chosen ?? (prefer === 'chosen' ? undefined : sources.find((s) => s.kind === prefer)) ?? sources[0];
+      if (source.kind === 'tile') tiles.push({ from: source.from, tileIndex: source.tileIndex, tile: source.tile });
+      else expansions.push({ clusterIndex: source.clusterIndex, expansion: source.expansion });
+    }
+    const fitsStorage =
+      (tiles.length > 0 || expansions.length > 0) &&
+      usedTileSlots + tiles.length <= QG_STORAGE_TILE_LIMIT &&
+      player.storageExpansions.length + expansions.length <= QG_STORAGE_EXPANSION_LIMIT;
+    return { tiles, expansions, fitsStorage };
+  };
+
+  // Taking the tile rather than the identical expansion (or the reverse) can be what makes it fit
+  const first = pick('chosen');
+  if (first.fitsStorage) return first;
+  return [pick('tile'), pick('expansion')].find((p) => p.fitsStorage) ?? first;
 }
 
 /** Every hexagon connected to `startKeys` through hexagons that all match `matches`. */
@@ -238,23 +262,44 @@ export function findBestPayment(
   return byColor.expansionIndices.length <= byPattern.expansionIndices.length ? byColor : byPattern;
 }
 
-/** Find a valid petal index (0..5) on open expansion dock `dockIndex` where `(color, pattern)` may be placed. */
-export function findValidExpansionPetal(
+/** Petals (0..5) of the free dock `dockIndex` where the expansion's printed hexagon may point. */
+export function getValidExpansionPetals(
+  player: QgPlayer,
+  dockIndex: number,
+  color: QgColor,
+  pattern: QgPattern
+): number[] {
+  if (player.unlockedDocks.includes(dockIndex)) return [];
+  return getFlowerCoords(dockIndex)
+    .filter((c) => !c.isCenter && fitsGarden(player, c.q, c.r, color, pattern))
+    .map((c) => c.petalIndex);
+}
+
+/** The valid petal whose hexagon joins the most matching neighbors, or null if none is valid. */
+export function findBestExpansionPetal(
   player: QgPlayer,
   dockIndex: number,
   color: QgColor,
   pattern: QgPattern
 ): number | null {
-  if (player.unlockedDocks.includes(dockIndex)) return null;
-  const petals = getFlowerCoords(dockIndex).filter((c) => !c.isCenter);
-
-  for (const petal of petals) {
-    if (fitsGarden(player, petal.q, petal.r, color, pattern)) return petal.petalIndex;
+  const valid = getValidExpansionPetals(player, dockIndex, color, pattern);
+  let best: number | null = null;
+  let bestMatches = -1;
+  for (const c of getFlowerCoords(dockIndex)) {
+    if (!valid.includes(c.petalIndex)) continue;
+    const matches = getHexNeighbors(c.q, c.r).filter((nb) => {
+      const tile = player.cells[nb.key]?.tile;
+      return tile && (tile.color === color || tile.pattern === pattern);
+    }).length;
+    if (matches > bestMatches) {
+      bestMatches = matches;
+      best = c.petalIndex;
+    }
   }
-  return null;
+  return best;
 }
 
-/** Open expansion docks (from 1..5) not yet installed on `player`'s garden. */
+/** Open expansion docks (from 1..6) not yet installed on `player`'s garden. */
 export function getOpenDocks(player: QgPlayer): number[] {
   return QG_UNLOCKABLE_DOCKS.filter((d) => !player.unlockedDocks.includes(d));
 }
@@ -303,7 +348,7 @@ export function getLegalQgActions(state: QgGameState): QgAction[] {
     player.storageExpansions.forEach((exp, expansionIndex) => {
       if (!findBestPayment(player, exp.color, exp.pattern, { kind: 'expansion', index: expansionIndex })) return;
       for (const dockIndex of openDocks) {
-        const petalIndex = findValidExpansionPetal(player, dockIndex, exp.color, exp.pattern);
+        const petalIndex = findBestExpansionPetal(player, dockIndex, exp.color, exp.pattern);
         if (petalIndex !== null) {
           actions.push({ kind: 'place_expansion', expansionIndex, dockIndex, petalIndex });
         }

@@ -23,6 +23,7 @@ import {
   getActivePattern,
   SINTRA_BROKEN_PENALTIES,
   SINTRA_COLORS,
+  SINTRA_STRIP_SET,
   SINTRA_TOTAL_PANES,
   SINTRA_WINDOW_VALUES,
 } from '../strips';
@@ -230,30 +231,28 @@ describe('Azul: Stained Glass of Sintra Engine', () => {
     expect(finished.winnerIndices).toEqual([0]);
   });
 
-  it('wraps Broken Glass track past -18 with immediate -18 deduction (floor 0) and tracks wrappedBrokenPenalty', () => {
-    // At step 7 (-14): +1 step -> step 8 (-18), no wrap yet
-    const atEight = advanceBrokenGlassTrack(30, 7, 0, 1);
-    expect(atEight.brokenStep).toBe(8);
-    expect(atEight.score).toBe(30);
-    expect(atEight.wrappedBrokenPenalty).toBe(0);
+  it('charges 18 points as soon as the Broken Glass marker reaches the last space, then restarts at the top', () => {
+    const before = advanceBrokenGlassTrack(30, 7, 0, 1);
+    expect(before).toMatchObject({ brokenStep: 8, score: 30, wrappedBrokenPenalty: 0 });
 
-    // At step 8 (-18): +1 step -> immediately deducts 18, wraps to step 1 (-1)
-    const wrapped = advanceBrokenGlassTrack(30, 8, 0, 1);
-    expect(wrapped.score).toBe(12);
-    expect(wrapped.brokenStep).toBe(1);
-    expect(wrapped.wrappedBrokenPenalty).toBe(18);
-    expect(wrapped.immediatePenalty).toBe(18);
+    const reached = advanceBrokenGlassTrack(30, 8, 0, 1);
+    expect(reached).toMatchObject({ brokenStep: 0, score: 12, wrappedBrokenPenalty: 18, immediatePenalty: 18 });
 
-    // Score never drops below 0
-    const clamped = advanceBrokenGlassTrack(5, 8, 0, 2);
-    expect(clamped.score).toBe(0);
-    expect(clamped.brokenStep).toBe(2);
-    expect(clamped.wrappedBrokenPenalty).toBe(18);
+    // Further steps count from the top, and the score never drops below 0
+    expect(advanceBrokenGlassTrack(5, 8, 0, 3)).toMatchObject({ brokenStep: 2, score: 0, wrappedBrokenPenalty: 18 });
+  });
+
+  it('uses the printed strips: every color on 15 or 16 spaces, and 2 jokers on one reverse side', () => {
+    const count: Record<string, number> = {};
+    for (const strip of SINTRA_STRIP_SET) {
+      for (const slot of [...strip.sideA, ...strip.sideB]) count[slot] = (count[slot] ?? 0) + 1;
+    }
+    expect(count).toEqual({ blue: 16, orange: 16, white: 16, yellow: 15, pink: 15, wild: 2 });
   });
 
   it('scores cascading windows + round color bonus, flips strip on 1st completion, removes strip on 2nd completion, and supports Side B pane choice', () => {
     const base = createSintraGame(makeOptions({ boardSide: 'B', seed: 99 }));
-    // Pre-populate windows at col 4 (val 2) and col 6 (val 2) so completing col 2 (val 3) cascades: 3 + 2 + 2 = 7!
+    // Windows at columns 4 and 6 already hold a pane, so completing column 2 scores all three
     const p0 = {
       ...base.players[0],
       glazierPos: 2,
@@ -306,8 +305,8 @@ describe('Azul: Stained Glass of Sintra Engine', () => {
     expect(afterChoice.players[0].windows[2].bottom).toBeNull();
     expect(afterChoice.players[0].strips[2].activeSide).toBe('B'); // flipped!
     expect(afterChoice.players[0].strips[2].removed).toBe(false);
-    // Cascading (3 + 2 + 2 = 7) + Round color bonus (2) = 9 pts!
-    expect(afterChoice.players[0].score).toBe(9);
+    // Windows 3 + 2 + 1, plus 2 for the round color
+    expect(afterChoice.players[0].score).toBe(8);
     expect(countTotalSintraPanes(afterChoice)).toBe(SINTRA_TOTAL_PANES);
 
     // Now test 2nd completion removes the strip and fills bottom frame
@@ -359,7 +358,7 @@ describe('Azul: Stained Glass of Sintra Engine', () => {
     const player: SintraPlayer = {
       ...base.players[0],
       score: 40,
-      brokenStep: 4, // -6 penalty
+      brokenStep: 4, // -5 penalty
       wrappedBrokenPenalty: 18,
       strips: base.players[0].strips.map((s, idx) =>
         idx === 0
@@ -384,14 +383,14 @@ describe('Azul: Stained Glass of Sintra Engine', () => {
     expect(sideA.leftoverPaneCount).toBe(6);
     expect(sideA.leftoverBonus).toBe(2);
     expect(sideA.brokenGlassPenalty).toBe(SINTRA_BROKEN_PENALTIES[4]);
-    expect(sideA.totalBrokenLoss).toBe(24);
+    expect(sideA.totalBrokenLoss).toBe(23);
     expect(sideA.palaceBonus).toBe(10 + 6 + 3 + 0); // 19
-    expect(sideA.total).toBe(40 + 2 - 6 + 19); // 55
+    expect(sideA.total).toBe(40 + 2 - 5 + 19); // 56
 
     // Side B: 3 completed windows (cols 0, 1, 3) × 5 blue panes across all windows = 15
     const sideB = computeSintraFinalBreakdown('B', player);
     expect(sideB.palaceBonus).toBe(3 * 5);
-    expect(sideB.total).toBe(40 + 2 - 6 + 15); // 51
+    expect(sideB.total).toBe(40 + 2 - 5 + 15); // 52
   });
 
   it('supports pass-and-play privacy handoff and coach hints toggle', () => {
