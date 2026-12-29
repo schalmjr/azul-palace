@@ -112,6 +112,16 @@ import type { SintraGameState, SintraNewGameOptions } from './games/sintra/types
 import { SintraApp } from './games/sintra/components/SintraApp';
 import { SintraSetupModal } from './games/sintra/components/SintraSetupModal';
 import { SintraRulesModal } from './games/sintra/components/SintraRulesModal';
+import { createDuelGame } from './games/duel/reducer';
+import {
+  loadActiveDuelGame,
+  persistActiveDuelGame,
+  type DuelSavedBundle,
+} from './games/duel/storage';
+import type { DuelGameState, DuelNewGameOptions } from './games/duel/types';
+import { DuelApp } from './games/duel/components/DuelApp';
+import { DuelSetupModal } from './games/duel/components/DuelSetupModal';
+import { DuelRulesModal } from './games/duel/components/DuelRulesModal';
 
 export const App: React.FC = () => {
   const locale = useLocale();
@@ -133,7 +143,7 @@ export const App: React.FC = () => {
     () => normalizeRoomCode(new URLSearchParams(window.location.search).get('friends') ?? '') ?? ''
   );
 
-  // Edition selection (Classic | Sintra | Summer Pavilion — extensible for future sequels)
+  // Edition selection (Classic | Sintra | Summer Pavilion | Duel)
   const [selectedEdition, setSelectedEdition] = useState<PlayableEditionId>(() => loadSelectedEdition());
   const handleSelectEdition = (id: PlayableEditionId) => {
     setSelectedEdition(id);
@@ -153,6 +163,11 @@ export const App: React.FC = () => {
   const [sintraBundle, setSintraBundle] = useState<SintraSavedBundle | null>(() => loadActiveSintraGame());
   const [sintraSetupOpen, setSintraSetupOpen] = useState(false);
   const [sintraRulesOpen, setSintraRulesOpen] = useState(false);
+
+  // Local active match & undo history (Azul Duel)
+  const [duelBundle, setDuelBundle] = useState<DuelSavedBundle | null>(() => loadActiveDuelGame());
+  const [duelSetupOpen, setDuelSetupOpen] = useState(false);
+  const [duelRulesOpen, setDuelRulesOpen] = useState(false);
 
   const handleStartSpGame = (options: SpNewGameOptions) => {
     const nextState = createSummerPavilionGame(options);
@@ -182,10 +197,24 @@ export const App: React.FC = () => {
     setSintraBundle({ version: 1, savedAt: Date.now(), state: nextState, history: nextHistory });
   };
 
+  const handleStartDuelGame = (options: DuelNewGameOptions) => {
+    const nextState = createDuelGame(options);
+    persistActiveDuelGame(nextState, []);
+    setDuelBundle({ version: 1, savedAt: Date.now(), state: nextState, history: [] });
+    setSelectedEdition('duel');
+    saveSelectedEdition('duel');
+    setScreen('duel');
+  };
+
+  const handleUpdateDuelGame = (nextState: DuelGameState, nextHistory: DuelGameState[]) => {
+    persistActiveDuelGame(nextState, nextHistory);
+    setDuelBundle({ version: 1, savedAt: Date.now(), state: nextState, history: nextHistory });
+  };
+
   // After reloading into a new version, go back to the game that was open
   const [resume] = useState(readResume);
   useEffect(clearResume, []);
-  const [screen, setScreen] = useState<'home' | 'game' | 'sintra' | 'summer_pavilion'>(() =>
+  const [screen, setScreen] = useState<'home' | 'game' | 'sintra' | 'summer_pavilion' | 'duel'>(() =>
     resume === 'local' && localBundle ? 'game' : 'home'
   );
 
@@ -832,7 +861,8 @@ export const App: React.FC = () => {
   const isAnyGameActive =
     isGameScreen ||
     (screen === 'summer_pavilion' && Boolean(spBundle)) ||
-    (screen === 'sintra' && Boolean(sintraBundle));
+    (screen === 'sintra' && Boolean(sintraBundle)) ||
+    (screen === 'duel' && Boolean(duelBundle));
   // Checked after every render on purpose: closing a dialog must also let the update through
   useEffect(() => {
     if (updateReady && !isAnyGameActive && !document.querySelector('dialog[open]')) reloadForUpdate(null);
@@ -950,6 +980,15 @@ export const App: React.FC = () => {
           onBackHome={() => setScreen('home')}
           onOpenSettings={() => setSettingsOpen(true)}
         />
+      ) : screen === 'duel' && duelBundle ? (
+        <DuelApp
+          state={duelBundle.state}
+          history={duelBundle.history}
+          onUpdateState={handleUpdateDuelGame}
+          onStartNewGame={handleStartDuelGame}
+          onBackHome={() => setScreen('home')}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
       ) : screen === 'home' || !state || !shown ? (
         <HomePage
           selectedEdition={selectedEdition}
@@ -957,6 +996,7 @@ export const App: React.FC = () => {
           activeGame={localBundle?.state ?? null}
           activeSintraGame={sintraBundle?.state ?? null}
           activeSpGame={spBundle?.state ?? null}
+          activeDuelGame={duelBundle?.state ?? null}
           user={user}
           myRooms={myRooms}
           onContinue={() => {
@@ -966,16 +1006,19 @@ export const App: React.FC = () => {
           }}
           onContinueSintra={() => setScreen('sintra')}
           onContinueSp={() => setScreen('summer_pavilion')}
+          onContinueDuel={() => setScreen('duel')}
           onStartTutorial={handleStartTutorial}
           onStartDaily={handleStartDaily}
           onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onOpenSetup={() => setSetupOpen(true)}
           onOpenSintraSetup={() => setSintraSetupOpen(true)}
           onOpenSpSetup={() => setSpSetupOpen(true)}
+          onOpenDuelSetup={() => setDuelSetupOpen(true)}
           onOpenOnline={() => setOnlineOpen(true)}
           onOpenRules={() => setRulesOpen(true)}
           onOpenSintraRules={() => setSintraRulesOpen(true)}
           onOpenSpRules={() => setSpRulesOpen(true)}
+          onOpenDuelRules={() => setDuelRulesOpen(true)}
           onOpenSaves={() => setSavesOpen(true)}
           onOpenRecords={() => setRecordsOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
@@ -1550,6 +1593,15 @@ export const App: React.FC = () => {
       <SintraRulesModal
         open={sintraRulesOpen}
         onClose={() => setSintraRulesOpen(false)}
+      />
+      <DuelSetupModal
+        open={duelSetupOpen}
+        onClose={() => setDuelSetupOpen(false)}
+        onStart={handleStartDuelGame}
+      />
+      <DuelRulesModal
+        open={duelRulesOpen}
+        onClose={() => setDuelRulesOpen(false)}
       />
 
       {/* Floating Toast Notification */}

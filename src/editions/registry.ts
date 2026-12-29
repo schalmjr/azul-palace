@@ -6,9 +6,9 @@
  * when new sequels are added.
  */
 
-export type EditionId = 'classic' | 'sintra' | 'summer_pavilion' | 'queens_garden' | 'duel';
+export type EditionId = 'classic' | 'sintra' | 'summer_pavilion' | 'duel' | 'queens_garden';
 
-export type PlayableEditionId = 'classic' | 'sintra' | 'summer_pavilion';
+export type PlayableEditionId = 'classic' | 'sintra' | 'summer_pavilion' | 'duel';
 
 export type EditionStatus = 'available' | 'coming_soon';
 
@@ -83,6 +83,23 @@ export const EDITIONS: readonly EditionMeta[] = [
     highlightsPt: ['6 Rodadas Curinga', 'Colorido & Monocromático', 'Pilar · Estátua · Janela'],
   },
   {
+    id: 'duel',
+    status: 'available',
+    year: 2025,
+    icon: '🌙',
+    titleEn: 'Azul Duel',
+    titlePt: 'Azul Duelo',
+    shortTitleEn: 'Duel',
+    shortTitlePt: 'Duelo',
+    taglineEn: 'Head-to-head 2-player strategy with rotatable Dome-Plates, Sun/Moon factory stacks, and Scoring Tablets.',
+    taglinePt: 'Estratégia 1v1 com Placas de Cúpula giratórias, fábricas Sol/Lua e Tábuas de Pontuação.',
+    playerRangeEn: '2 players',
+    playerRangePt: '2 jogadores',
+    accentHex: '#d97706',
+    highlightsEn: ['2-Player Exclusive', 'Dome Plates', 'Sun & Moon Stacks'],
+    highlightsPt: ['Exclusivo 2 Jogadores', 'Placas de Cúpula', 'Pilhas Sol & Lua'],
+  },
+  {
     id: 'queens_garden',
     status: 'coming_soon',
     year: 2021,
@@ -99,23 +116,6 @@ export const EDITIONS: readonly EditionMeta[] = [
     highlightsEn: ['Hex Tiles', 'Color & Pattern Match'],
     highlightsPt: ['Peças Hexagonais', 'Cor & Símbolo'],
   },
-  {
-    id: 'duel',
-    status: 'coming_soon',
-    year: 2025,
-    icon: '🌙',
-    titleEn: 'Azul Duel',
-    titlePt: 'Azul Duelo',
-    shortTitleEn: 'Duel',
-    shortTitlePt: 'Duelo',
-    taglineEn: 'Head-to-head 2-player strategy with dome-plates and day/night factory stacks.',
-    taglinePt: 'Estratégia frente a frente para 2 jogadores com cúpulas e pilhas de fábricas.',
-    playerRangeEn: '2 players',
-    playerRangePt: '2 jogadores',
-    accentHex: '#d97706',
-    highlightsEn: ['2-Player Exclusive', 'Dome Plates'],
-    highlightsPt: ['Exclusivo 2 Jogadores', 'Placas de Cúpula'],
-  },
 ] as const;
 
 export const PLAYABLE_EDITIONS: readonly EditionMeta[] = EDITIONS.filter((e) => e.status === 'available');
@@ -126,7 +126,7 @@ export function getEditionMeta(id: EditionId): EditionMeta {
 }
 
 export function isPlayableEdition(id: string): id is PlayableEditionId {
-  return id === 'classic' || id === 'sintra' || id === 'summer_pavilion';
+  return id === 'classic' || id === 'sintra' || id === 'summer_pavilion' || id === 'duel';
 }
 
 const EDITION_STORAGE_KEY = 'azul-palace-edition-v1';

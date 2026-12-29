@@ -16,6 +16,9 @@ import { SpDiamondTile } from '../games/summerPavilion/components/SpDiamondTile'
 import type { SintraGameState } from '../games/sintra/types';
 import { SINTRA_COLORS } from '../games/sintra/strips';
 import { SintraPaneTile } from '../games/sintra/components/SintraPaneTile';
+import type { DuelGameState } from '../games/duel/types';
+import { DUEL_COLORS } from '../games/duel/plates';
+import { DuelTile } from '../games/duel/components/DuelTile';
 import { AzulejoTile } from './AzulejoTile';
 
 interface HomePageProps {
@@ -24,21 +27,25 @@ interface HomePageProps {
   activeGame: GameState | null;
   activeSintraGame: SintraGameState | null;
   activeSpGame: SpGameState | null;
+  activeDuelGame: DuelGameState | null;
   user: User | null;
   myRooms: OnlineRoom[];
   onContinue: () => void;
   onContinueSintra: () => void;
   onContinueSp: () => void;
+  onContinueDuel: () => void;
   onStartTutorial: () => void;
   onStartDaily: () => void;
   onOpenLeaderboard: () => void;
   onOpenSetup: () => void;
   onOpenSintraSetup: () => void;
   onOpenSpSetup: () => void;
+  onOpenDuelSetup: () => void;
   onOpenOnline: () => void;
   onOpenRules: () => void;
   onOpenSintraRules: () => void;
   onOpenSpRules: () => void;
+  onOpenDuelRules: () => void;
   onOpenSaves: () => void;
   onOpenRecords: () => void;
   onOpenSettings: () => void;
@@ -50,21 +57,25 @@ export const HomePage: React.FC<HomePageProps> = ({
   activeGame,
   activeSintraGame,
   activeSpGame,
+  activeDuelGame,
   user,
   myRooms,
   onContinue,
   onContinueSintra,
   onContinueSp,
+  onContinueDuel,
   onStartTutorial,
   onStartDaily,
   onOpenLeaderboard,
   onOpenSetup,
   onOpenSintraSetup,
   onOpenSpSetup,
+  onOpenDuelSetup,
   onOpenOnline,
   onOpenRules,
   onOpenSintraRules,
   onOpenSpRules,
+  onOpenDuelRules,
   onOpenSaves,
   onOpenRecords,
   onOpenSettings,
@@ -77,8 +88,10 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const isClassic = selectedEdition === 'classic';
   const isSintra = selectedEdition === 'sintra';
+  const isDuel = selectedEdition === 'duel';
   const hasActiveSintra = Boolean(activeSintraGame && activeSintraGame.phase !== 'game_over');
   const hasActiveSp = Boolean(activeSpGame && activeSpGame.phase !== 'game_over');
+  const hasActiveDuel = Boolean(activeDuelGame && activeDuelGame.phase !== 'game_over');
 
   return (
     <main className="min-h-[100dvh] flex flex-col items-center justify-center px-4 py-8 sm:py-12">
@@ -128,6 +141,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <SintraPaneTile key={color} color={color} size="xs" />
                 ))}
               </div>
+            ) : isDuel ? (
+              <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
+                {DUEL_COLORS.map((color) => (
+                  <DuelTile key={color} type={color} size="xs" />
+                ))}
+                <DuelTile type="special" size="xs" />
+              </div>
             ) : (
               <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
                 {SP_TILE_COLORS.map((color, idx) => (
@@ -144,9 +164,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                   ? pt
                     ? 'Vitrais de Sintra'
                     : 'Stained Glass of Sintra'
-                  : pt
-                    ? 'Pavilhão de Verão'
-                    : 'Summer Pavilion'}
+                  : isDuel
+                    ? pt
+                      ? 'Azul Duelo'
+                      : 'Azul Duel'
+                    : pt
+                      ? 'Pavilhão de Verão'
+                      : 'Summer Pavilion'}
             </h1>
             <p className="text-sm sm:text-base mt-1.5 max-w-md mx-auto" style={{ color: 'var(--text-secondary)' }}>
               {isClassic
@@ -157,18 +181,22 @@ export const HomePage: React.FC<HomePageProps> = ({
                   ? pt
                     ? 'Mova seu Vidraceiro por 8 faixas dupla-face e pontue vitrais em cascata no Palácio de Sintra.'
                     : 'Guide your Glazier across 8 double-sided strips and score cascading stained-glass windows.'
-                  : pt
-                    ? 'Seis rodadas de curingas rotativos, losangos brilhantes, 7 estrelas e cadeias de bônus.'
-                    : 'Six rounds of rotating wilds, diamond tiles, 7 six-pointed stars, and bonus tile chains.'}
+                  : isDuel
+                    ? pt
+                      ? 'Duelo estratégico 1v1 com Placas de Cúpula giratórias, pilhas Sol/Lua e Tábuas de Pontuação.'
+                      : 'Head-to-head 2-player strategy with rotatable Dome-Plates, Sun/Moon stacks, and Scoring Tablets.'
+                    : pt
+                      ? 'Seis rodadas de curingas rotativos, losangos brilhantes, 7 estrelas e cadeias de bônus.'
+                      : 'Six rounds of rotating wilds, diamond tiles, 7 six-pointed stars, and bonus tile chains.'}
             </p>
           </div>
         </header>
 
-        {/* Edition Switcher Tabs (Classic | Sintra | Summer Pavilion) */}
+        {/* Edition Switcher Tabs (Classic | Sintra | Summer Pavilion | Duel) */}
         <div
           role="tablist"
           aria-label={pt ? 'Edições de Azul' : 'Azul Editions'}
-          className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl border"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl border"
           style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
         >
           {PLAYABLE_EDITIONS.map((ed) => {
@@ -178,7 +206,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                 ? Boolean(activeGame && activeGame.phase !== 'game_over')
                 : ed.id === 'sintra'
                   ? hasActiveSintra
-                  : hasActiveSp;
+                  : ed.id === 'duel'
+                    ? hasActiveDuel
+                    : hasActiveSp;
             return (
               <button
                 key={ed.id}
@@ -187,7 +217,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 id={`edition-tab-${ed.id}`}
                 aria-selected={active}
                 onClick={() => onSelectEdition(ed.id as PlayableEditionId)}
-                className={`relative px-2.5 py-2.5 rounded-xl text-left transition-all cursor-pointer flex items-center justify-between gap-1 ${
+                className={`relative px-2 py-2.5 rounded-xl text-left transition-all cursor-pointer flex items-center justify-between gap-1 ${
                   active ? 'shadow-md' : 'opacity-75 hover:opacity-100'
                 }`}
                 style={{
@@ -196,7 +226,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 }}
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                  <div className="text-[11px] sm:text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
                     <span className="mr-1" aria-hidden="true">
                       {ed.icon}
                     </span>
@@ -446,6 +476,96 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             </div>
           </div>
+        ) : isDuel ? (
+          <div role="tabpanel" aria-labelledby="edition-tab-duel" className="space-y-2.5">
+            {hasActiveDuel && activeDuelGame && (
+              <button
+                type="button"
+                onClick={onContinueDuel}
+                className="w-full rounded-2xl px-5 py-4 text-left shadow-xl transition-transform active:scale-[0.99] cursor-pointer flex items-center justify-between gap-3"
+                style={{ background: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}
+              >
+                <div>
+                  <div className="text-base sm:text-lg font-bold">
+                    {pt ? 'Continuar Azul Duelo' : 'Continue Azul Duel'}
+                  </div>
+                  <div className="text-xs opacity-85 mt-0.5">
+                    {pt ? `Rodada ${activeDuelGame.round}/5` : `Round ${activeDuelGame.round}/5`} ·{' '}
+                    {activeDuelGame.players.map((p) => p.name).join(' vs. ')}
+                  </div>
+                </div>
+                <span className="text-xl font-bold" aria-hidden="true">→</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenDuelSetup}
+              className="w-full rounded-2xl px-5 py-4 text-left border shadow-md transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
+              style={{
+                background: !hasActiveDuel ? 'var(--accent-primary)' : 'var(--bg-surface)',
+                color: !hasActiveDuel ? 'var(--accent-primary-ink)' : 'var(--text-primary)',
+                borderColor: 'var(--border-strong)',
+              }}
+            >
+              <div>
+                <div className="text-base sm:text-lg font-bold">
+                  {pt ? 'Nova Partida — Azul Duelo' : 'New Azul Duel Match'}
+                </div>
+                <div className="text-xs opacity-80 mt-0.5">
+                  {pt
+                    ? '2 jogadores · 5 rodadas · Placas de Cúpula, Sol/Lua e 8 Tábuas de Pontuação'
+                    : '2 players · 5 rounds · Rotatable Dome-Plates, Sun/Moon Stacks & 8 Scoring Tablets'}
+                </div>
+              </div>
+              <span className="text-xl" aria-hidden="true">🌙</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenDuelRules}
+              className="surface-card w-full rounded-2xl px-4 py-3.5 text-left transition-all hover:brightness-110 cursor-pointer flex items-center justify-between gap-3"
+            >
+              <div>
+                <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                  📖 {pt ? 'Como Jogar Azul Duelo' : 'How to Play Azul Duel'}
+                </strong>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  {pt
+                    ? 'Cúpulas 2×2 giratórias, pilhas da Lua, Fichas Bônus e Peças Especiais.'
+                    : 'Rotatable 2×2 Dome-Plates, Moon LIFO stacks, Bonus Chips, and Special Tiles.'}
+                </p>
+              </div>
+              <span style={{ color: 'var(--text-muted)' }} aria-hidden="true">→</span>
+            </button>
+
+            {/* Coming Soon Sequels Roadmap */}
+            <div
+              className="rounded-2xl p-3.5 border space-y-2"
+              style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                {pt ? 'Próxima Edição da Série Azul' : 'Final Azul Edition Coming Next'}
+              </div>
+              <div className="grid grid-cols-1 gap-2">
+                {UPCOMING_EDITIONS.map((ed) => (
+                  <div
+                    key={ed.id}
+                    className="rounded-xl px-2.5 py-2 border opacity-75"
+                    style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="text-xs font-bold flex items-center gap-1" style={{ color: 'var(--text-primary)' }}>
+                      <span aria-hidden="true">{ed.icon}</span>
+                      <span className="truncate">{pt ? ed.shortTitlePt : ed.shortTitleEn}</span>
+                    </div>
+                    <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                      {pt ? 'Em breve' : 'Coming soon'} · {ed.year}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         ) : (
           <div role="tabpanel" aria-labelledby="edition-tab-summer_pavilion" className="space-y-2.5">
             {hasActiveSp && activeSpGame && (
@@ -522,9 +642,9 @@ export const HomePage: React.FC<HomePageProps> = ({
               style={{ background: 'var(--bg-slot)', borderColor: 'var(--border-subtle)' }}
             >
               <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                {pt ? 'Próximas Edições da Série Azul' : 'More Azul Editions Coming Next'}
+                {pt ? 'Próxima Edição da Série Azul' : 'Final Azul Edition Coming Next'}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2">
                 {UPCOMING_EDITIONS.map((ed) => (
                   <div
                     key={ed.id}
@@ -551,7 +671,10 @@ export const HomePage: React.FC<HomePageProps> = ({
           className="flex items-center justify-center flex-wrap gap-2 pt-2"
         >
           {[
-            [pt ? '📖 Regras' : '📖 Rules', isClassic ? onOpenRules : isSintra ? onOpenSintraRules : onOpenSpRules],
+            [
+              pt ? '📖 Regras' : '📖 Rules',
+              isClassic ? onOpenRules : isSintra ? onOpenSintraRules : isDuel ? onOpenDuelRules : onOpenSpRules,
+            ],
             [pt ? '💾 Salvos & Nuvem' : '💾 Saves & Sync', onOpenSaves],
             [pt ? '🏆 Recordes' : '🏆 Records', onOpenRecords],
           ].map(([label, fn], idx) => (
