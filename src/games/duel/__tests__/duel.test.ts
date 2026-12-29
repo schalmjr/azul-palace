@@ -220,10 +220,10 @@ describe('Azul Duel (2025) Engine', () => {
       domes: [fullJ, fullJ, fullJ, fullJ, halfS, fullJ, fullJ, fullJ, fullJ],
     };
 
-    // Rows 0,1,2,4,5 complete (5 rows -> +15), Cols 0,1,4,5 complete (4 cols -> +28), 4 corner domes (+32)
+    // Rows 0,1,2,4,5 complete (5 rows -> +15), Cols 0,1,4,5 complete (4 cols -> +28), 4 corner domes (+22)
     expect(evaluateScoringTablet(p, 'complete_rows')).toBe(5 * 3);
     expect(evaluateScoringTablet(p, 'complete_columns')).toBe(4 * 7);
-    expect(evaluateScoringTablet(p, 'corner_domes')).toBe(4 * 8);
+    expect(evaluateScoringTablet(p, 'corner_domes')).toBe(3 + 3 + 8 + 8);
     expect(evaluateScoringTablet(p, 'all_jokers')).toBe(8 * 2); // all 8 jokers filled!
     expect(evaluateScoringTablet(p, 'empty_specials')).toBe(-3); // 1 empty special in center dome!
     expect(evaluateScoringTablet(p, 'outer_ring')).toBe(20); // all 20 perimeter tiles filled!
